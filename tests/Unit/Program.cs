@@ -880,6 +880,28 @@ Test("Fase 8: subida de rango no reinicia cooldown", () =>
     var change=AbilityCatalog.Train(p with { State=next with { Level=6,FreePoints=1 } },skill,true,false).Change!;
     Assert(change.Next.Abilities[skill.Id]==new Skill(2,291));
 });
+Test("Fase 8: cada pasiva mejorable aumenta su efecto real conservando las condiciones", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    foreach(var race in Races.All.Values)
+    {
+        var innate=Races.Choose(p,race.Id,true,rules).Next;
+        var passive=AbilityCatalog.ForRace(race.Id).Single(x=>x.Kind==AbilityKind.Pasiva);
+        var advanced=innate with { Abilities=innate.Abilities.SetItem(passive.Id,new Skill(3,0)) };
+        int leech=RacialPassives.Rate(innate,rules,20,100,false,true);
+        int improved=RacialPassives.Rate(advanced,rules,20,100,false,true);
+        int kill=RacialPassives.KillHeal(innate,true,false,20,100);
+        int improvedKill=RacialPassives.KillHeal(advanced,true,false,20,100);
+        var recovery=RacialPassives.Recovery(innate,rules,race.Id=="angel",true,true);
+        var improvedRecovery=RacialPassives.Recovery(advanced,rules,race.Id=="angel",true,true);
+        if(race.Id=="vampiro") Assert(leech==improved&&kill==improvedKill&&recovery==improvedRecovery);
+        else Assert(improved>leech||improvedKill>kill||improvedRecovery.Hp>recovery.Hp);
+        var empty=RacialSkills.SetResource(advanced,0);
+        Assert(RacialPassives.Rate(empty,rules,20,100,false,true)==0 &&
+            RacialPassives.KillHeal(empty,true,false,20,100)==0 &&
+            RacialPassives.Recovery(empty,rules,false,true,true).Hp==0);
+    }
+});
 Directory.Delete(root,true);
 Console.WriteLine($"Resultado | {total-failed}/{total} correctas | {failed} fallos");
 return failed == 0 ? 0 : 1;

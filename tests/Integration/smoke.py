@@ -100,13 +100,26 @@ def run(lab, number, clients):
             return result
         @contextmanager
         def connect(name):
-            c=Client(port)
             previously = name in clients
             key = clients.setdefault(name, str(uuid.uuid4()))
-            start = len(read())
+            # Solo repetir el transporte si se cierra ANTES de recibir la ranura.
+            # Nunca repetir autenticación, comandos ni cambios de perfil.
+            for attempt in range(3):
+                c=Client(port)
+                start=len(read())
+                try:
+                    c.enter(name,key)
+                    break
+                except EOFError:
+                    c.close()
+                    if hasattr(c,"slot") or attempt==2 or server.poll() is not None:
+                        raise RuntimeError(f"Transporte rechazado antes de autenticación: {name}\n{read()[-1600:]}")
+                    time.sleep(2)
+                except BaseException:
+                    c.close()
+                    raise
             joined = False
             try:
-                c.enter(name,key)
                 wait(name+" has joined",start)
                 joined=True
                 if not previously:
@@ -124,7 +137,9 @@ def run(lab, number, clients):
             finally:
                 c.close()
                 if joined: wait(name+" has left",start)
-                time.sleep(.4)
+                # Separar sesiones de la prueba intensiva de fase 8 y permitir
+                # al motor liberar la conexión original antes de reconectar.
+                time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
             check("Plugin Origins v0.8.0.0" in read() and "TShock 6.2.1.0" in read() and
