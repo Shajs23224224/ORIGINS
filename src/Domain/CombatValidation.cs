@@ -44,3 +44,32 @@ internal sealed class CombatLedger
     }
     public void Retire(long spawn) { lock(_gate) _sequence.Remove(spawn); }
 }
+
+// Los Gemelos son una victoria conjunta, no dos recompensas de jefe. Solo
+// se confirma el segundo si se observó la pareja y se validó la primera baja.
+internal sealed class TwinLedger
+{
+    private readonly object gate=new();
+    private long left,right;
+    private bool leftDead,rightDead;
+    public void Observe(long a,long b)
+    {
+        lock(gate)
+        {
+            if(a<=0||b<=0||a==b) { left=right=0;leftDead=rightDead=false;return; }
+            if(a==left&&b==right) return;
+            left=a;right=b;leftDead=rightDead=false;
+        }
+    }
+    public bool Kill(long spawn)
+    {
+        lock(gate)
+        {
+            if(spawn<=0) return false;
+            if(spawn==left&&!leftDead) leftDead=true;
+            else if(spawn==right&&!rightDead) rightDead=true;
+            else return false;
+            return leftDead&&rightDead;
+        }
+    }
+}

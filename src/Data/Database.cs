@@ -7,7 +7,7 @@ namespace Origins.Data;
 internal static class Database
 {
     public const string FileName = "perfiles.sqlite";
-    public const int Version = 4;
+    public const int Version = 5;
     private const int AppId = 0x4f524947; // ORIG
 
     public static void Prepare(string folder)
@@ -46,7 +46,7 @@ internal static class Database
                 DROP TABLE old_profile;
                 """, tx);
         }
-        else if (version is not (2 or 3 or Version) || id != AppId)
+        else if (version is not (2 or 3 or 4 or Version) || id != AppId)
         {
             throw new InvalidDataException("Base ajena o versión SQLite de ORIGINS no compatible.");
         }
@@ -62,7 +62,13 @@ internal static class Database
             CheckIntegrity(db, tx);
             Execute(db, Resource.Read("004.sql"), tx);
         }
-        CheckSchema(db, "004.sql", tx);
+        if (version < 5)
+        {
+            CheckSchema(db, "004.sql", tx);
+            CheckIntegrity(db, tx);
+            Execute(db, Resource.Read("005.sql"), tx);
+        }
+        CheckSchema(db, "005.sql", tx);
         CheckIntegrity(db, tx);
         if (Number(db, "SELECT count(*) FROM profile LEFT JOIN progress USING(account_id) WHERE progress.account_id IS NULL", tx) != 0)
             throw new InvalidDataException("Faltan filas de progreso. Se conserva la base de perfiles.");
@@ -73,8 +79,9 @@ internal static class Database
     {
         using var model = new SqliteConnection("Data Source=:memory:;Pooling=False");
         model.Open();
-        if (file is "003.sql" or "004.sql") Execute(model, Resource.Read("002.sql"), null);
-        if (file == "004.sql") Execute(model, Resource.Read("003.sql"), null);
+        if (file is "003.sql" or "004.sql" or "005.sql") Execute(model, Resource.Read("002.sql"), null);
+        if (file is "004.sql" or "005.sql") Execute(model, Resource.Read("003.sql"), null);
+        if (file == "005.sql") Execute(model, Resource.Read("004.sql"), null);
         Execute(model, Resource.Read(file), null);
         if (!Schema(model, null).SequenceEqual(Schema(db, tx)))
             throw new InvalidDataException("El esquema de ORIGINS ha cambiado. Se conserva la base.");

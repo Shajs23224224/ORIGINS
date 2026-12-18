@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Origins.csproj" />
+    <Reference Include="OTAPI" HintPath="$(TSHOCK_DIR)/bin/OTAPI.dll" Private="false" />
+    <Reference Include="TerrariaServer" HintPath="$(TSHOCK_DIR)/bin/TerrariaServer.dll" Private="false" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="[9.0.0]" />
   </ItemGroup>
 </Project>

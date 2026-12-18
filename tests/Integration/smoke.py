@@ -142,7 +142,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.8.0.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.9.0.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -199,13 +199,13 @@ def smoke(lab):
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.8.0-dev .*observe")
+        cmd("estado","ORIGINS 0.9.0-dev .*observe")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
-        check("SSC activo" in before and "SQLite v4" in before, "SSC activo y esquema 4")
+        check("SSC activo" in before and "SQLite v5" in before, "SSC activo y esquema 5")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.8.0-dev")
+            one.until("ORIGINS 0.9.0-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -242,7 +242,7 @@ def smoke(lab):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.8.0-dev")
+                    one.until("ORIGINS 0.9.0-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -261,7 +261,7 @@ def smoke(lab):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.8.0-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.9.0-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -289,7 +289,7 @@ def smoke(lab):
     dbcon=sqlite3.connect(db)
     try:
         check(dbcon.execute("pragma integrity_check").fetchone()==("ok",) and
-              dbcon.execute("pragma user_version").fetchone()==(4,), "integridad final de SQLite v4")
+              dbcon.execute("pragma user_version").fetchone()==(5,), "integridad final de SQLite v5")
         check(dbcon.execute("select count(*),sum(visits) from progress").fetchone()==(4,7),"cuatro cuentas y siete visitas exactas")
         check(dbcon.execute("select xp,determination,level,rank,ready_utc,points from profile join progress using(account_id) join ability using(account_id) join attribute using(account_id) where account_id=?",(first,)).fetchone()==(1234,45,20,3,2100000000,15),"guardado de tiempo conserva progreso y enfriamiento")
         check(dbcon.execute("pragma foreign_key_check").fetchall()==[], "sin filas huérfanas")
@@ -583,6 +583,88 @@ def smoke(lab):
                       "reconexión cancela forma sin restaurar recurso/cooldown: "+race)
     check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[],
           "fase 8: integridad SQLite con las 30 habilidades")
+
+    # Fase 9: semilla de laboratorio cerca del siguiente nivel/objetivo.
+    # Los contadores y XP siguientes solo se conceden desde bajas del motor.
+    hunts=("humano_cazador","vampiro_nocturno","demonio_verdugo","angel_custodio","elfo_explorador",
+           "nomuerto_espectro","lic_antiguo","dragon_escama","enano_forjador","slime_adaptativo")
+    with sqlite3.connect(db) as con:
+        for idx,race in enumerate(races):
+            aid=account("OrigenRaza"+str(idx))
+            con.execute("update profile set xp=19995 where account_id=?",(aid,))
+            con.execute("update progress set level=20,free_points=0,evolution_branch=0,kills_total=24,elite_kills=5,boss_kills=1,miniboss_kills=0,mission_flags=0,blood_clock_ms=0 where account_id=?",(aid,))
+        secret_id=account("OriginsAdapt")
+        con.execute("update profile set xp=64000 where account_id=?",(secret_id,))
+        con.execute("update progress set level=65,evolution_branch=0,kills_total=300,elite_kills=25,boss_kills=5,mission_flags=7 where account_id=?",(secret_id,))
+
+    def wait_xp(aid,value):
+        deadline=time.monotonic()+5
+        while time.monotonic()<deadline and sql("select xp from profile where account_id=?",(aid,))!=[(value,)]:
+            time.sleep(.1)
+        return sql("select xp from profile where account_id=?",(aid,))==[(value,)]
+
+    with run(lab,7,clients) as (cmd,connect):
+        with connect("OriginsCuatro") as anchor:
+            for idx,race in enumerate(races):
+                name="OrigenRaza"+str(idx);aid=account(name);branch=hunts[idx]
+                with connect(name) as player:
+                    player.command("/evolucion elegir "+branch)
+                    player.until("Evolución no disponible")
+                    player.command("/misiones reclamar caceria")
+                    player.until("Misión incompleta")
+                    cmd(f"!originslab OriginsCuatro {name} normal",r"caso normal HP .*finalizado")
+                    xp=19995+(6 if race=="humano" else 5)
+                    check(wait_xp(aid,xp) and sql("select level,free_points,kills_total from progress where account_id=?",(aid,))==[(21,1,25)],
+                          "fase 9: baja real cruza nivel 21 y concede un punto: "+race)
+                    player.command("/misiones reclamar caceria")
+                    player.until("Misión reclamada: caceria")
+                    xp+=120 if race=="humano" else 100
+                    player.command("/misiones reclamar caceria")
+                    player.until("Misión ya reclamada")
+                    check(wait_xp(aid,xp) and sql("select mission_flags from progress where account_id=?",(aid,))==[(1,)],
+                          "misión racial persistente y sin doble premio: "+race)
+                    player.command("/evolucion elegir "+branch)
+                    player.until("Usa /evolucion confirmar")
+                    player.command("/evolucion cancelar")
+                    player.until("Evolución cancelada")
+                    player.command("/evolucion confirmar")
+                    player.until("No hay evolución válida")
+                    player.command("/evolucion elegir "+branch)
+                    player.until("Usa /evolucion confirmar")
+                    player.command("/evolucion confirmar")
+                    player.until("Evolución confirmada: "+branch)
+                    player.command("/evolucion elegir "+branch)
+                    player.until("Evolución no disponible")
+                    check(sql("select evolution_branch from progress where account_id=?",(aid,))==[(1,)],
+                          "rama elegida una vez y persistida: "+race)
+                    cmd(f"!originslab OriginsCuatro {name} normal",r"caso normal HP .*finalizado")
+                    xp+=7 if race=="humano" else 6
+                    check(wait_xp(aid,xp),"bono de caza afecta XP de baja real: "+race)
+                    if race=="humano":
+                        cmd(f"!originslab OriginsCuatro {name} xp-strong",r"caso xp-strong HP .*finalizado")
+                        xp+=21
+                        check(wait_xp(aid,xp),"EXP enemigo fuerte según HP máximo")
+                        cmd(f"!originslab OriginsCuatro {name} xp-elite",r"caso xp-elite HP .*finalizado")
+                        xp+=70
+                        check(wait_xp(aid,xp) and sql("select elite_kills from progress where account_id=?",(aid,))==[(6,)],
+                              "EXP élite real y contador de misión")
+                        cmd(f"!originslab OriginsCuatro {name} xp-boss",r"caso xp-boss HP .*finalizado")
+                        xp+=360
+                        check(wait_xp(aid,xp) and sql("select boss_kills from progress where account_id=?",(aid,))==[(2,)],
+                              "EXP de jefe pre-Hardmode real y contador de misión")
+                with connect(name) as player:
+                    player.command("/xp")
+                    player.until("Evolución "+branch)
+                    check(wait_xp(aid,xp),"XP y rama sobreviven reconexión: "+race)
+            with connect("OriginsAdapt") as secret:
+                secret.command("/evolucion elegir slime_primigenio")
+                secret.until("Usa /evolucion confirmar")
+                secret.command("/evolucion confirmar")
+                secret.until("Evolución confirmada: slime_primigenio")
+                check(sql("select evolution_branch from progress where account_id=?",(secret_id,))==[(5,)],
+                      "rama secreta Slime con hitos cumplidos")
+    check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[],
+          "fase 9: integridad v5, XP y evoluciones de las diez razas")
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory(prefix="origins-") as tmp:

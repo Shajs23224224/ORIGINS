@@ -34,16 +34,16 @@ internal static class RacialSkills
     }
 
     // Solo se invoca con bajas verificadas. Nunca desde el paquete de golpe ni desde un NPC ambiental.
-    public static Change? Reward(Profile profile,Rules rules,int npcType,bool boss)
+    public static Change? Reward(Profile profile,Rules rules,int npcType,bool boss,int maxHp=100,bool complete=true)
     {
         var state=profile.State;
-        if(npcType<=0 || !Races.Known(state.Race)) return null;
-        int value=state.Race=="vampiro"?(boss?rules.Blood.BossKill:rules.Blood.NormalKill):(boss?10:3);
+        if(!Races.Known(state.Race)) return null;
+        var reward=ExperienceEngine.Classify(npcType,maxHp,boss,complete);
+        if(reward.Class==EnemyClass.None) return null;
+        int value=state.Race=="vampiro"?(reward.BossResource?rules.Blood.BossKill:rules.Blood.NormalKill):(reward.BossResource?10:3);
         var next=SetResource(state,Resource(state)+value);
-        long xp=state.Xp>long.MaxValue-(boss?100:5)?long.MaxValue:state.Xp+(boss?100:5);
-        int level=Math.Max(state.Level,(int)Math.Min(100,1+xp/1000));
-        next=next with { Xp=xp,Level=level,FreePoints=(int)Math.Min(1000000,(long)state.FreePoints+level-state.Level) };
-        next=next with { Stage=RacialPassives.Stage(next,rules) };
+        next=next with { Evolution=ExperienceEngine.Credit(state.Evolution,reward) };
+        next=ExperienceEngine.AddXp(next,rules,reward.Xp,reward.Class);
         if(state.Race=="slime")
         {
             string key="abs_"+npcType;

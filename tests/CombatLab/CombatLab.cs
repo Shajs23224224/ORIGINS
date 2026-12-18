@@ -1,4 +1,5 @@
 using Terraria;
+using Terraria.ID;
 using Terraria.DataStructures;
 using TerrariaApi.Server;
 using TShockAPI;
@@ -43,11 +44,15 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
             }
             int x=Math.Clamp((int)last.TPlayer.position.X+40,32,Main.maxTilesX*16-32);
             int y=Math.Clamp((int)last.TPlayer.position.Y,32,Main.maxTilesY*16-32);
-            int id=NPC.NewNPC(new EntitySource_DebugCommand(),x,y,request.Mode=="health-zombie"?3:1);
+            int type=request.Mode=="health-zombie"?NPCID.Zombie:request.Mode=="xp-boss"?NPCID.KingSlime:NPCID.BlueSlime;
+            int id=NPC.NewNPC(new EntitySource_DebugCommand(),x,y,type);
             if(id<0||id>=Main.maxNPCs) throw new InvalidOperationException("No se creó el NPC.");
             var npc=Main.npc[id];
             npc.SpawnedFromStatue=request.Mode=="statue";
             if(request.Mode.StartsWith("health",StringComparison.Ordinal)) { Main.dayTime=request.Mode!="health-night"; npc.life=npc.lifeMax=200; }
+            if(request.Mode=="xp-strong") npc.life=npc.lifeMax=350;
+            if(request.Mode=="xp-elite") npc.life=npc.lifeMax=1200;
+            if(request.Mode=="xp-boss") npc.life=npc.lifeMax=200;
             int before=npc.life;
             npc.StrikeNPC(5,0,1,false,false,0,first.TPlayer);
             int middle=npc.life;

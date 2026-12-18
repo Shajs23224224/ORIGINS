@@ -1,4 +1,5 @@
 using Origins.Application;
+using Terraria.ID;
 using Microsoft.Data.Sqlite;
 using Origins.Core;
 using Origins.Data;
@@ -214,11 +215,11 @@ Test("SQLite arranque repetible y sin filas de jugadores", () =>
     var folder=Fresh();
     Database.Prepare(folder);
     Database.Prepare(folder);
-    Assert(Equals(Sql(folder,"pragma user_version"),4L));
+    Assert(Equals(Sql(folder,"pragma user_version"),5L));
     Assert(Equals(Sql(folder,"select count(*) from profile"),0L));
     Assert(Equals(Sql(folder,"pragma integrity_check"),"ok"));
 });
-Test("Migración 1 a 4 conserva perfil, habilidad y mutación", () =>
+Test("Migración 1 a 5 conserva perfil, habilidad y mutación", () =>
 {
     var folder=Fresh();
     Sql(folder,Resource.Read("001.sql"));
@@ -250,10 +251,10 @@ Test("Base futura y esquema alterado rechazados", () =>
     Database.Prepare(folder);
     Sql(folder,"pragma user_version=15;");
     Throws<InvalidDataException>(()=>Database.Prepare(folder));
-    Sql(folder,"pragma user_version=4;alter table profile add column z integer");
+    Sql(folder,"pragma user_version=5;alter table profile add column z integer");
     Throws<InvalidDataException>(()=>Database.Prepare(folder));
 });
-Test("Integridad referencial, unicidad y límites de sangre en v4", () =>
+Test("Integridad referencial, unicidad y límites de sangre en v5", () =>
 {
     var folder=Fresh();
     Database.Prepare(folder);
@@ -280,7 +281,7 @@ string Db()
     Database.Prepare(folder);
     return folder;
 }
-Test("Esquema 2 a 4 preserva sangre, acumulado, habilidad y revisión", () =>
+Test("Esquema 2 a 5 preserva sangre, acumulado, habilidad y revisión", () =>
 {
     var folder=Fresh();
     Sql(folder,Resource.Read("002.sql"));
@@ -541,7 +542,7 @@ foreach(var race in Races.All.Values)
         var saved=store.Checkpoint(visit,new ClockSample(1000,1000,220),false);
         Assert(saved.State.Abilities[race.Skill]==spent.State.Abilities[race.Skill]);
         var reward=store.Apply(visit,RacialSkills.Reward(saved,rules,1,false)!,221).Current;
-        Assert(reward.State.Xp==5 && RacialSkills.Resource(reward.State)>RacialSkills.Resource(spent.State));
+        Assert(reward.State.Xp==(race.Id=="humano"?6:5) && RacialSkills.Resource(reward.State)>RacialSkills.Resource(spent.State));
         if(race.Id=="slime") Assert(reward.State.Attributes["abs_1"]==1);
     });
 }
@@ -663,7 +664,7 @@ Test("Pasivas diferenciadas, etapa y adaptación de Slime acotada", () =>
     }
 });
 
-Test("Migración 3 a 4 sin cobrar tiempo histórico de observación", () =>
+Test("Migración 3 a 5 sin cobrar tiempo histórico de observación", () =>
 {
     var folder=Fresh();
     Sql(folder,Resource.Read("002.sql"));
@@ -901,6 +902,119 @@ Test("Fase 8: cada pasiva mejorable aumenta su efecto real conservando las condi
             RacialPassives.KillHeal(empty,true,false,20,100)==0 &&
             RacialPassives.Recovery(empty,rules,false,true,true).Hp==0);
     }
+});
+Test("Migración 4 a 5 conserva datos y no inventa progreso histórico", () =>
+{
+    var folder=Fresh();
+    foreach(var file in new[]{"002.sql","003.sql","004.sql"}) Sql(folder,Resource.Read(file));
+    Sql(folder,"insert into profile values(12,'vampiro','joven',1000,57,59999,7); insert into progress(account_id,level,free_points,blood_clock_ms) values(12,2,1,1234); insert into ability(account_id,code,ready_utc,rank) values(12,'frenesi',500,1)");
+    Database.Prepare(folder); Database.Prepare(folder);
+    using var store=new ProfileStore(folder);
+    var p=Join(store,Player());
+    Assert(p.State.Xp==1000&&p.State.Blood==57&&p.State.Level==2&&p.State.FreePoints==1&&p.BloodClockMs==1234&&p.Revision==7);
+    Assert(p.State.Evolution==default&&p.State.Abilities["frenesi"]==new Skill(1,500));
+    Assert(Equals(Sql(folder,"pragma user_version"),5L));
+    Throws<SqliteException>(()=>Sql(folder,"update progress set elite_kills=1"));
+    Throws<SqliteException>(()=>Sql(folder,"update progress set mission_flags=8"));
+    Throws<SqliteException>(()=>Sql(folder,"update progress set evolution_branch=6"));
+});
+Test("XP: clasificación por vida máxima, jefes completos y valores originales propuestos", () =>
+{
+    Assert(ExperienceEngine.Classify(NPCID.BlueSlime,249,false)==new KillReward(EnemyClass.Common,5));
+    Assert(ExperienceEngine.Classify(NPCID.Zombie,250,false)==new KillReward(EnemyClass.Strong,15));
+    Assert(ExperienceEngine.Classify(NPCID.Zombie,999,false).Xp==15);
+    Assert(ExperienceEngine.Classify(NPCID.Zombie,1000,false)==new KillReward(EnemyClass.Elite,50));
+    Assert(ExperienceEngine.Classify(NPCID.Pumpking,10000,false)==new KillReward(EnemyClass.Miniboss,150));
+    Assert(ExperienceEngine.Classify(NPCID.KingSlime,2000,true)==new KillReward(EnemyClass.PreHardmodeBoss,300));
+    Assert(ExperienceEngine.Classify(NPCID.Plantera,30000,true)==new KillReward(EnemyClass.HardmodeBoss,750));
+    Assert(ExperienceEngine.Classify(NPCID.MoonLordCore,50000,true)==new KillReward(EnemyClass.MoonLord,2500));
+    Assert(ExperienceEngine.Classify(NPCID.Retinazer,20000,true,false).Class==EnemyClass.None);
+    Assert(ExperienceEngine.Classify(NPCID.EaterofWorldsHead,1000,true).Class==EnemyClass.None);
+    Assert(ExperienceEngine.Classify(1,5,true)==new KillReward(EnemyClass.OtherBoss,100));
+    Assert(ExperienceEngine.Classify(1,4,false).Class==EnemyClass.None);
+});
+Test("Los Gemelos solo culminan una vez y no al desaparecer el otro", () =>
+{
+    var t=new TwinLedger(); Assert(!t.Kill(11));
+    t.Observe(11,12);Assert(!t.Kill(11)&&!t.Kill(11));Assert(t.Kill(12)&&!t.Kill(12));
+    t.Observe(21,22);Assert(!t.Kill(21));t.Observe(0,0);Assert(!t.Kill(22));
+    t.Observe(31,32);Assert(!t.Kill(32));t.Observe(31,32);Assert(t.Kill(31));
+});
+Test("Experiencia: 100 niveles, ascensos múltiples, sin devaluar perfiles, saturación", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    var state=Races.Choose(p,"vampiro",true,rules).Next;
+    var next=ExperienceEngine.AddXp(state with { Xp=995 },rules,2500,EnemyClass.MoonLord);
+    Assert(next.Xp==3495&&next.Level==4&&next.FreePoints==3&&next.Stage=="joven");
+    var old=ExperienceEngine.AddXp(state with { Xp=1234,Level=20,FreePoints=6 },rules,5,EnemyClass.Common);
+    Assert(old.Level==20&&old.FreePoints==6);
+    var cap=ExperienceEngine.AddXp(state with { Xp=98500,Level=99,FreePoints=5 },rules,2500,EnemyClass.MoonLord);
+    Assert(cap.Level==100&&cap.FreePoints==6&&ExperienceEngine.Remaining(cap)==0);
+    var saturated=ExperienceEngine.AddXp(cap with { Xp=long.MaxValue-1 },rules,2500,EnemyClass.MoonLord);
+    Assert(saturated.Xp==long.MaxValue&&saturated.FreePoints==6&&saturated.Level==100);
+    Assert(ExperienceEngine.Level(99000)==100&&ExperienceEngine.Threshold(65)==64000);
+    Assert(EvolutionEngine.Ranks.Length==10&&EvolutionEngine.Rank(1)=="Despertar"&&EvolutionEngine.Rank(5)=="Novato"&&EvolutionEngine.Rank(100)=="Divino");
+});
+foreach(var race in Races.All.Values)
+{
+    Test($"Fase 9: rango, rama permanente, misión y EXP real de {race.Id}", () =>
+    {
+        var folder=Db();var v=Player();using var store=new ProfileStore(folder);
+        var chosen=store.Apply(v,Races.Choose(Join(store,v),race.Id,true,rules),200).Current;
+        var branches=EvolutionEngine.ForRace(race.Id).ToArray();
+        Assert(branches.Length==(race.Id=="humano"?5:3)&&branches.Count(x=>x.Secret)==1);
+        var hunt=branches.Single(x=>x.Focus==EvolutionFocus.Hunt);
+        var other=branches.Single(x=>x.Focus==EvolutionFocus.Conquest);
+        var secret=branches.Single(x=>x.Secret);
+        var mission=EvolutionEngine.Missions[0];
+        Assert(!EvolutionEngine.Eligible(chosen.State,hunt)&&!EvolutionEngine.Eligible(chosen.State,secret));
+        Assert(EvolutionEngine.Claim(chosen,mission,rules,true).Change==null);
+        var high=chosen.State with { Xp=19995,Level=20,FreePoints=0,Evolution=new(0,24,5,1,0,0) };
+        var p=store.Apply(v,new(Guid.NewGuid(),"test_fixture",chosen.Revision,high),201).Current;
+        Assert(!EvolutionEngine.Eligible(p.State,hunt));
+        var reward=RacialSkills.Reward(p,rules,NPCID.BlueSlime,false,100)!;
+        var after=store.Apply(v,reward,202).Current;
+        int baseXp=race.Id=="humano"?6:5;
+        Assert(after.State.Xp==19995+baseXp&&after.State.Level==21&&after.State.FreePoints==1&&after.State.Evolution.Kills==25);
+        Assert(store.Apply(v,reward,202).Result==Commit.Duplicate);
+        Assert(EvolutionEngine.Claim(after,mission,rules,false).Change==null);
+        var claim=EvolutionEngine.Claim(after,mission,rules,true).Change!;
+        var claimed=store.Apply(v,claim,203).Current;
+        Assert(claimed.State.Xp==after.State.Xp+(race.Id=="humano"?120:100)&&claimed.State.Evolution.Missions==1);
+        Assert(EvolutionEngine.Claim(claimed,mission,rules,true).Change==null);
+        Assert(store.Apply(v,claim,203).Result==Commit.Duplicate);
+        Assert(EvolutionEngine.Eligible(claimed.State,hunt)&&EvolutionEngine.Eligible(claimed.State,other));
+        var choices=new EvolutionChoices();var token=new Session(claimed.AccountId,1);
+        Assert(choices.Select(token,claimed,hunt,100)&&choices.Confirm(token,claimed,60100)==null);
+        Assert(choices.Select(token,claimed,hunt,200)&&choices.Confirm(token,claimed,201)==hunt);
+        var evolved=store.Apply(v,EvolutionEngine.Choose(claimed,hunt,true).Change!,204).Current;
+        Assert(evolved.State.Evolution.Branch==1&&EvolutionEngine.Choose(evolved,other,true).Change==null);
+        var gained=RacialSkills.Reward(evolved,rules,NPCID.BlueSlime,false,100)!.Next;
+        Assert(gained.Xp-evolved.State.Xp==(race.Id=="humano"?7:6));
+        Assert(EvolutionEngine.Name(store.Checkpoint(Player(),new(0,0,300),true).State)==hunt.Id);
+        var powerful=claimed.State with { Level=65,Xp=64000,Evolution=new(0,300,25,5,0,7) };
+        Assert(EvolutionEngine.Eligible(powerful,secret));
+        Assert(!EvolutionEngine.Eligible(powerful with { Evolution=powerful.Evolution with { Missions=3 } },secret));
+        Assert(!EvolutionEngine.Eligible(powerful with { Xp=63999 },secret));
+        Assert(EvolutionEngine.Choose(claimed with { State=powerful },secret,true).Change!.Next.Evolution.Branch==5);
+    });
+}
+Test("Misiones y XP de jefe: solo la baja clasificada completa cuenta para requisitos", () =>
+{
+    using var store=new ProfileStore(Db()); var v=Player();
+    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200).Current;
+    var pre=RacialSkills.Reward(p,rules,NPCID.KingSlime,true,2000)!.Next;
+    Assert(pre.Xp==300&&pre.Blood==60&&pre.Evolution.Bosses==1);
+    Assert(RacialSkills.Reward(p,rules,NPCID.Retinazer,true,20000,false)==null);
+    var fallback=RacialSkills.Reward(p,rules,1,true,1000)!.Next;
+    Assert(fallback.Xp==100&&fallback.Evolution.Bosses==0);
+    var mini=RacialSkills.Reward(p,rules,NPCID.Pumpking,false,10000)!.Next;
+    Assert(mini.Xp==150&&mini.Evolution.Minibosses==1&&mini.Evolution.Bosses==0);
+    var high=p with { State=p.State with { Evolution=new(0,30,10,3,1,0) } };
+    var claim=EvolutionEngine.Claim(high,EvolutionEngine.Missions[1],rules,true).Change!.Next;
+    Assert(claim.Xp==500&&claim.Evolution.Missions==2);
+    var claim2=EvolutionEngine.Claim(high with { State=claim },EvolutionEngine.Missions[2],rules,true).Change!.Next;
+    Assert(claim2.Xp==1500&&claim2.Evolution.Missions==6&&claim2.Level==2);
 });
 Directory.Delete(root,true);
 Console.WriteLine($"Resultado | {total-failed}/{total} correctas | {failed} fallos");
