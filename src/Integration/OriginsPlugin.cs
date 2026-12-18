@@ -63,7 +63,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                             case LunarEvent.BloodMoon: Main.bloodMoon=true; break;
                             case LunarEvent.PumpkinMoon: Main.startPumpkinMoon(); break;
                             case LunarEvent.FrostMoon: Main.startSnowMoon(); break;
-                            case LunarEvent.Halloween: _seasonalHalloween=true; break;
+                            case LunarEvent.Halloween: _seasonalHalloween=true; Main.halloween=true; break;
                             case LunarEvent.Eclipse: _scheduledEclipse=true; break;
                             case LunarEvent.CrimsonConvergence: _crimson=true; Main.bloodMoon=true; break;
                         }
@@ -384,7 +384,13 @@ public sealed class OriginsPlugin : TerrariaPlugin
         int extra=StrikeExtra(args);
         var scope=new StrikeScope(npc);
         args.ContinueExecution=false; _strike=scope;
-        try { args.HookReturnValue=args.OriginalMethod(args.Damage,args.knockBack,args.hitDirection,args.crit,args.fromNet,extra,args.entity); }
+        int lunarDamage=args.Damage;
+        if(rules.Mode=="active"&&saved.State.Race=="vampiro"&&player.HasPermission("origins.skill"))
+        {
+            var bonus=LunarHeritage.Calculate(saved.State.Evolution.LunarNights,CurrentLunarEvent());
+            lunarDamage=(int)Math.Clamp(Math.Round(args.Damage*(1+bonus.Damage/100)),1,10000);
+        }
+        try { args.HookReturnValue=args.OriginalMethod(lunarDamage,args.knockBack,args.hitDirection,args.crit,args.fromNet,extra,args.entity); }
         finally { _strike=null; }
         // Transformaciones/reciclado deben descartarse. Las bajas se confirman por el hook NpcKilled.
         if(npc.type!=type || (!scope.Killed && !npc.active)) return;
