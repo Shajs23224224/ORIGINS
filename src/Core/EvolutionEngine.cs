@@ -90,6 +90,16 @@ internal static class EvolutionEngine
         Array.AsReadOnly(new[]{"Berserker","Noble","Sanguíneo"});
     // Eligibility evidence only: unlocking remains disabled until persistent counters
     // and the complete original requirements are verified.
+    public static Change? CreditVampireDrain(Profile p,int confirmedHp)
+    {
+        if(p.State.Race!="vampiro"||confirmedHp<=0) return null;
+        var e=p.State.Evolution;
+        long total=e.AbsorbedHp>long.MaxValue-confirmedHp?long.MaxValue:e.AbsorbedHp+confirmedHp;
+        if(total==e.AbsorbedHp) return null;
+        return new(Guid.NewGuid(),"vampire_drain",p.Revision,p.State with
+            { Evolution=e with { AbsorbedHp=total } });
+    }
+
     public static bool VampirePrimordialMilestones(long absorbedHp,int bloodMoons)
         => absorbedHp>=100000 && bloodMoons>=30;
 
