@@ -54,7 +54,7 @@ internal static class RacialPassives
         int bonus=AbilityCatalog.PassiveBonus(p);
         return p.Race switch
         {
-            "vampiro" when !day=>((int)Math.Max(1,Math.Round(rules.Night.Heal*LunarHeritage.Calculate(p.Evolution.LunarNights,lunar).Regeneration)),rules.Night.PeriodSeconds),
+            "vampiro" when !day||LunarHeritage.Calculate(p.Evolution.LunarNights,lunar).IgnoreSun=>((int)Math.Max(1,Math.Round(rules.Night.Heal*LunarHeritage.Calculate(p.Evolution.LunarNights,lunar).Regeneration)),rules.Night.PeriodSeconds),
             "angel" when day=>((active?2:1)+bonus,5),
             "elfo" when forest=>((active?2:1)+bonus,6),
             "no_muerto" when !day=>((active?2:1)+bonus,6),
