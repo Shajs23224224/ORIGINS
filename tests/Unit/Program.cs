@@ -56,6 +56,17 @@ static object? Sql(string folder, string sql)
 var json = Resource.Read("vampiro.json");
 var rules = Rules.Parse(json);
 
+Test("Herencia lunar: antigüedad, resonancia y calendario", () =>
+{
+    Assert(LunarHeritage.EffectiveAge(0)==0);
+    Assert(LunarHeritage.EffectiveAge(100)==100);
+    Assert(LunarHeritage.EffectiveAge(1000)<1000);
+    Assert(LunarHeritage.Calculate(0,LunarEvent.BloodMoon).DrainMultiplier==2);
+    Assert(LunarHeritage.Calculate(0,LunarEvent.CrimsonConvergence).Regeneration==5);
+    Assert(LunarHeritage.Scheduled(7,false,false,false)==LunarEvent.BloodMoon);
+    Assert(LunarHeritage.Scheduled(30,true,true,true)==LunarEvent.PumpkinMoon);
+    Assert(LunarHeritage.Scheduled(100,true,true,true)==LunarEvent.CrimsonConvergence);
+});
 Test("Cinco ataques de 10 al 2 % entregan un punto", () =>
 {
     var prev = new DrainResult(0, 0);
@@ -215,7 +226,7 @@ Test("SQLite arranque repetible y sin filas de jugadores", () =>
     var folder=Fresh();
     Database.Prepare(folder);
     Database.Prepare(folder);
-    Assert(Equals(Sql(folder,"pragma user_version"),6L));
+    Assert(Equals(Sql(folder,"pragma user_version"),7L));
     Assert(Equals(Sql(folder,"select count(*) from profile"),0L));
     Assert(Equals(Sql(folder,"pragma integrity_check"),"ok"));
 });
@@ -913,7 +924,7 @@ Test("Migración 4 a 5 conserva datos y no inventa progreso histórico", () =>
     var p=Join(store,Player());
     Assert(p.State.Xp==1000&&p.State.Blood==57&&p.State.Level==2&&p.State.FreePoints==1&&p.BloodClockMs==1234&&p.Revision==7);
     Assert(p.State.Evolution==default&&p.State.Abilities["frenesi"]==new Skill(1,500));
-    Assert(Equals(Sql(folder,"pragma user_version"),6L));
+    Assert(Equals(Sql(folder,"pragma user_version"),7L));
     Throws<SqliteException>(()=>Sql(folder,"update progress set elite_kills=1"));
     Throws<SqliteException>(()=>Sql(folder,"update progress set mission_flags=8"));
     Throws<SqliteException>(()=>Sql(folder,"update progress set evolution_branch=6"));
