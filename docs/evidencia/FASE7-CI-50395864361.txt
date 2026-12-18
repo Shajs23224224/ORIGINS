@@ -1,0 +1,178 @@
+2026-12-18T21:52:19.1904232Z OK 01 | Cinco ataques de 10 al 2 % entregan un punto
+2026-12-18T21:52:19.1905677Z OK 02 | 100 al 2 % da 2 HP
+2026-12-18T21:52:19.1907071Z OK 03 | Límite crítico inclusivo
+2026-12-18T21:52:19.1907701Z OK 04 | Sobreimpacto limitado a los 8 HP restantes del enemigo
+2026-12-18T21:52:19.1909324Z OK 05 | A 399/400 HP solo se solicita un punto y se limpia el resto
+2026-12-18T21:52:19.1910170Z OK 06 | Frenesí con 4 puntos del cupo ya consumidos
+2026-12-18T21:52:19.1913293Z OK 07 | Sin sangre, muerto, a vida completa o sin cupo
+2026-12-18T21:52:19.2289029Z OK 08 | Rechaza entradas negativas y tasas imposibles
+2026-12-18T21:52:19.2379955Z OK 09 | Aritmética de 64 bits
+2026-12-18T21:52:19.2380940Z OK 10 | 10 000 combinaciones deterministas comparadas con decimal
+2026-12-18T21:52:19.2382030Z OK 11 | Configuración incrustada
+2026-12-18T21:52:19.2562558Z OK 12 | Modo activo no admitido
+2026-12-18T21:52:19.2640481Z OK 13 | Parámetro desconocido
+2026-12-18T21:52:19.2643417Z OK 14 | Falta la tasa base
+2026-12-18T21:52:19.2646339Z OK 15 | Etapa nula
+2026-12-18T21:52:19.2649623Z OK 16 | Umbrales de XP repetidos
+2026-12-18T21:52:19.2651954Z OK 17 | ID de etapa repetido
+2026-12-18T21:52:19.2654743Z OK 18 | Tasa fuera del límite
+2026-12-18T21:52:19.2659081Z OK 19 | PvP deshabilitado
+2026-12-18T21:52:19.2661220Z OK 20 | Coste mayor que la reserva
+2026-12-18T21:52:19.2663800Z OK 21 | Intervalo de regeneración nulo
+2026-12-18T21:52:19.2668323Z OK 22 | Sección nula
+2026-12-18T21:52:19.2671091Z OK 23 | Claves JSON duplicadas
+2026-12-18T21:52:19.2694071Z OK 24 | Archivo truncado de un byte
+2026-12-18T21:52:19.2744457Z OK 25 | Configuración superior a 64 KiB
+2026-12-18T21:52:19.5269043Z OK 26 | Arranque, recarga válida, rechazo y conservación en memoria
+2026-12-18T21:52:19.5343446Z OK 27 | Un arranque con archivo roto suspende y permite recuperar
+2026-12-18T21:52:19.5371289Z OK 28 | No duplica sesiones ni recicla identidades
+2026-12-18T21:52:19.5372155Z OK 29 | Reemplazo de cuenta en la misma ranura
+2026-12-18T21:52:19.5374594Z OK 30 | Pulsos con pausa y sin ráfaga de recuperación
+2026-12-18T21:52:19.5385964Z OK 31 | Baja inversa, idempotente y tolerante a fallo de un evento
+2026-12-18T21:52:19.5472087Z OK 32 | SQLite arranque repetible y sin filas de jugadores
+2026-12-18T21:52:19.5615629Z OK 33 | Migración 1 a 4 conserva perfil, habilidad y mutación
+2026-12-18T21:52:19.5690412Z OK 34 | Migración inválida revierte y preserva versión y dato original
+2026-12-18T21:52:19.5751792Z OK 35 | Base ajena sin versión se conserva
+2026-12-18T21:52:19.5862054Z OK 36 | Base futura y esquema alterado rechazados
+2026-12-18T21:52:19.5962511Z OK 37 | Integridad referencial, unicidad y límites de sangre en v4
+2026-12-18T21:52:19.6270561Z OK 38 | Esquema 2 a 4 preserva sangre, acumulado, habilidad y revisión
+2026-12-18T21:52:19.6353835Z OK 39 | Ficha inicial neutral, sin XP, puntos, sangre, atributos ni habilidades
+2026-12-18T21:52:19.6432962Z OK 40 | Repetición y atraso de una escritura no duplican reloj ni visitas
+2026-12-18T21:52:19.6527407Z OK 41 | Reconexión inmediata conserva fracciones sin contabilizar tiempo fuera de línea
+2026-12-18T21:52:19.6607084Z OK 42 | Un ID reutilizado con registro diferente no recibe el perfil anterior
+2026-12-18T21:52:19.6685435Z OK 43 | Se rechazan tiempos negativos y tiempo vivo imposible
+2026-12-18T21:52:19.8254115Z OK 44 | Recuperación de ficha completa tras cerrar y reabrir SQLite
+2026-12-18T21:52:19.8362530Z OK 45 | Reintento idéntico aplica una sola vez y una colisión de clave devuelve conflicto
+2026-12-18T21:52:19.8462413Z OK 46 | Una revisión antigua no pisa progreso más reciente
+2026-12-18T21:52:19.8562640Z OK 47 | Una habilidad inválida revierte toda la operación y su revisión
+2026-12-18T21:52:19.8711228Z OK 48 | Guardado automático a los 30 s y distinción entre tiempo vivo y conectado
+2026-12-18T21:52:19.8808427Z OK 49 | Dos conexiones de la misma cuenta no duplican crédito ni leen por otra ranura
+2026-12-18T21:52:19.8931017Z OK 50 | Una generación antigua no puede aplicar cambios tras reconectar
+2026-12-18T21:52:19.9152846Z OK 51 | La cola confirma progreso completo y no se mezcla entre dos cuentas
+2026-12-18T21:52:20.0495975Z OK 52 | Reutilización rápida de ranura y vaciado al cerrar sin pérdidas
+2026-12-18T21:52:20.1157120Z OK 53 | Persistencia al descargar el plugin con perfiles conectados
+2026-12-18T21:52:21.1811195Z OK 54 | Bloqueo transitorio de SQLite aísla el perfil y permite reintentar
+2026-12-18T21:52:21.1920067Z OK 55 | El reloj parcial no concede ni consume sangre en observación
+2026-12-18T21:52:21.1933771Z OK 56 | Catálogo: nueve públicas y Slime con permiso
+2026-12-18T21:52:21.2154164Z OK 57 | Fases 4 y 6: elección y habilidad persistentes de humano
+2026-12-18T21:52:21.2317605Z OK 58 | Fases 4 y 6: elección y habilidad persistentes de vampiro
+2026-12-18T21:52:21.2457773Z OK 59 | Fases 4 y 6: elección y habilidad persistentes de demonio
+2026-12-18T21:52:21.2604230Z OK 60 | Fases 4 y 6: elección y habilidad persistentes de angel
+2026-12-18T21:52:21.2743615Z OK 61 | Fases 4 y 6: elección y habilidad persistentes de elfo
+2026-12-18T21:52:21.2884803Z OK 62 | Fases 4 y 6: elección y habilidad persistentes de no_muerto
+2026-12-18T21:52:21.3021107Z OK 63 | Fases 4 y 6: elección y habilidad persistentes de licantropo
+2026-12-18T21:52:21.3159338Z OK 64 | Fases 4 y 6: elección y habilidad persistentes de draconido
+2026-12-18T21:52:21.3292243Z OK 65 | Fases 4 y 6: elección y habilidad persistentes de enano
+2026-12-18T21:52:21.3466828Z OK 66 | Fases 4 y 6: elección y habilidad persistentes de slime
+2026-12-18T21:52:21.3545755Z OK 67 | Selección: caducidad exacta, revocación de permiso y aislamiento
+2026-12-18T21:52:21.3578104Z OK 68 | Combate: daño efectivo, dos atacantes, baja única y repetición
+2026-12-18T21:52:21.4034302Z OK 69 | Cola racial: 20 bajas consecutivas sin revisión obsoleta
+2026-12-18T21:52:21.4039411Z OK 70 | Fase 6 habilitación activa requiere opción explícita
+2026-12-18T21:52:21.4066178Z OK 71 | Curación: cinco impactos fraccionarios, confirmación exacta y sin duplicar
+2026-12-18T21:52:21.4071113Z OK 72 | Curación: presupuesto móvil compartido por impacto y pulso
+2026-12-18T21:52:21.4075089Z OK 73 | Curación incierta: daño simultáneo, timeout, cambio máximo, bloqueo
+2026-12-18T21:52:21.4077675Z OK 74 | Pulsos omiten retraso, se reinician y Frenesí expira
+2026-12-18T21:52:21.4199165Z OK 75 | Pasivas diferenciadas, etapa y adaptación de Slime acotada
+2026-12-18T21:52:21.4390961Z OK 76 | Migración 3 a 4 sin cobrar tiempo histórico de observación
+2026-12-18T21:52:21.4565439Z OK 77 | Sangre: límite de minuto, acumulado y repetición idempotente
+2026-12-18T21:52:21.4699597Z OK 78 | Sangre: resto persistente tras reconexión; no cobra tiempo desconectado
+2026-12-18T21:52:21.4865367Z OK 79 | Sangre: atómica, nunca negativa, sin revisión nueva a cero
+2026-12-18T21:52:21.4980845Z OK 80 | Sangre: rechaza muestra inválida y raza no vampírica sin alterar reloj
+2026-12-18T21:52:21.5123988Z OK 81 | Reloj vivo activo excluye observación, muerte y tiempo anterior a elegir
+2026-12-18T21:52:21.5641108Z OK 82 | Reloj en producción conserva los recursos de las otras nueve razas
+2026-12-18T21:52:21.5756993Z OK 83 | Frenesí, etapas y drenaje: balance exacto y restablecimiento de pulso
+2026-12-18T21:52:21.5893310Z Resultado | 83/83 correctas | 0 fallos
+2026-12-18T21:52:21.6563111Z SHA-256 ed70c512c571e9036a5b7f59935c05fd3e3b4bca78d2ce9681e25113871430bd
+2026-12-18T21:53:23.3919449Z OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T21:53:23.3922924Z OK | firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola
+2026-12-18T21:53:23.6340164Z OK | SSC activo y esquema 4
+2026-12-18T21:53:24.3670814Z OK | el invitado no puede leer un perfil
+2026-12-18T21:53:24.9172886Z OK | inicio sin raza, sin sangre y con perfil privado
+2026-12-18T21:53:24.9753995Z OK | consulta pública y denegación de cuatro operaciones administrativas
+2026-12-18T21:53:26.9048210Z OK | dos cuentas simultáneas, apariciones y pulsos
+2026-12-18T21:53:26.9051161Z OK | dos perfiles distintos en SQLite
+2026-12-18T21:53:27.4862890Z OK | guardado solicitado en consola
+2026-12-18T21:53:27.8090097Z OK | rechazo de JSON truncado sin perder reglas y recarga válida de 200 a 300 pb
+2026-12-18T21:53:28.6915301Z OK | una cuenta permanece al salir la otra
+2026-12-18T21:53:29.5148230Z OK | nuevo ingreso sin duplicar eventos
+2026-12-18T21:53:58.2266967Z OK | guardado automático tras 30 s antes de la salida
+2026-12-18T21:53:59.1916009Z OK | cero sesiones residuales
+2026-12-18T21:53:59.1916366Z OK | tiempo de la primera conexión guardado
+2026-12-18T21:54:05.7727012Z OK | la reconexión reutiliza la cuenta sin duplicar la ficha
+2026-12-18T21:54:07.4093376Z OK | cierre 1 con descarga de Origins
+2026-12-18T21:54:07.4094077Z OK | sin excepciones sin controlar en arranque 1
+2026-12-18T21:54:11.3437707Z OK | arranque 2 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T21:54:11.4243280Z OK | el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión
+2026-12-18T21:54:12.8441544Z OK | tras reiniciar, cada cuenta recupera su propia ficha y sus visitas
+2026-12-18T21:54:12.8445987Z OK | el tiempo acumulado sobrevive al reinicio
+2026-12-18T21:54:15.4428562Z OK | cierre 2 con descarga de Origins
+2026-12-18T21:54:15.4429687Z OK | sin excepciones sin controlar en arranque 2
+2026-12-18T21:54:19.1346785Z OK | arranque 3 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T21:54:19.2152500Z OK | el inicio con error no sobrescribe el fichero
+2026-12-18T21:54:22.4266589Z OK | recuperación en caliente con cuenta ya conectada
+2026-12-18T21:54:25.1770747Z OK | cierre 3 con descarga de Origins
+2026-12-18T21:54:25.1771519Z OK | sin excepciones sin controlar en arranque 3
+2026-12-18T21:54:25.1779925Z OK | integridad final de SQLite v4
+2026-12-18T21:54:25.1780519Z OK | cuatro cuentas y siete visitas exactas
+2026-12-18T21:54:25.1781223Z OK | guardado de tiempo conserva progreso y enfriamiento
+2026-12-18T21:54:25.1782101Z OK | sin filas huérfanas
+2026-12-18T21:54:25.1782733Z OK | archivo de observación de la fase 2 intacto
+2026-12-18T21:54:32.2824151Z OK | arranque 4 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T21:54:33.1715888Z OK | exclusión de Slime sin permiso y cancelación de elección
+2026-12-18T21:54:34.1798167Z OK | paquete nativo de buff recibido: humano
+2026-12-18T21:54:34.2260149Z OK | raza humano: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T21:54:35.7127179Z OK | paquete nativo de buff recibido: vampiro
+2026-12-18T21:54:35.7312115Z OK | raza vampiro: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T21:54:37.2793592Z OK | paquete nativo de buff recibido: demonio
+2026-12-18T21:54:37.2971753Z OK | raza demonio: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T21:54:38.9458905Z OK | paquete nativo de buff recibido: angel
+2026-12-18T21:54:38.9637265Z OK | raza angel: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T21:54:40.7291681Z OK | paquete nativo de buff recibido: elfo
+2026-12-18T21:54:40.7470703Z OK | raza elfo: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T21:54:42.1291942Z OK | paquete nativo de buff recibido: no_muerto
+2026-12-18T21:54:42.1470868Z OK | raza no_muerto: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T21:54:43.8958070Z OK | paquete nativo de buff recibido: licantropo
+2026-12-18T21:54:43.8975279Z OK | raza licantropo: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T21:54:45.3625694Z OK | paquete nativo de buff recibido: draconido
+2026-12-18T21:54:45.3808488Z OK | raza draconido: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T21:54:46.8292524Z OK | paquete nativo de buff recibido: enano
+2026-12-18T21:54:46.8472267Z OK | raza enano: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T21:54:48.1625632Z OK | paquete nativo de buff recibido: slime
+2026-12-18T21:54:48.1804701Z OK | raza slime: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T21:54:49.5627433Z OK | Slime conserva identidad y enfriamiento al reconectar
+2026-12-18T21:54:49.6458988Z OK | combate en el motor real: dos atacantes, XP y absorción solo para quien da el golpe final
+2026-12-18T21:54:50.2269582Z OK | enemigo de estatua excluido de la recompensa
+2026-12-18T21:54:51.7906948Z OK | curación nativa de vampiro limitada, recibida por cliente de protocolo
+2026-12-18T21:54:52.2522005Z OK | TShock acepta HP posterior y el puente confirma una sola solicitud
+2026-12-18T21:54:52.3322670Z OK | segundo envío independiente
+2026-12-18T21:54:55.6739548Z OK | falta de confirmación bloquea la vida y no reenvía curación
+2026-12-18T21:54:57.6207378Z OK | vida completa: sin curación adicional tras reconexión
+2026-12-18T21:54:59.1730780Z OK | pasiva nativa real: humano
+2026-12-18T21:55:01.0372625Z OK | pasiva nativa real: demonio
+2026-12-18T21:55:07.1127373Z OK | pasiva nativa real: angel
+2026-12-18T21:55:14.8461012Z OK | pasiva nativa real: elfo
+2026-12-18T21:55:16.6707337Z OK | pasiva nativa real: no_muerto
+2026-12-18T21:55:18.6225203Z OK | pasiva nativa real: licantropo
+2026-12-18T21:55:20.4873331Z OK | pasiva nativa real: draconido
+2026-12-18T21:55:22.3573661Z OK | pasiva nativa real: enano
+2026-12-18T21:55:24.2083747Z OK | pasiva nativa real: slime
+2026-12-18T21:55:26.0549004Z OK | Slime registra tres bajas de zombi
+2026-12-18T21:55:26.0826396Z OK | Slime recibe regeneración y adaptación de zombi
+2026-12-18T21:55:28.3118347Z OK | cierre 4 con descarga de Origins
+2026-12-18T21:55:32.0058515Z OK | sin excepciones sin controlar en arranque 4
+2026-12-18T21:55:32.0059409Z OK | arranque 5 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T21:55:36.4715272Z OK | fase 7: minuto vivo activo consume la última sangre en TShock
+2026-12-18T21:55:36.4717889Z OK | consumo auditado mediante revisión SQLite
+2026-12-18T21:55:36.4801509Z OK | Frenesí bloqueado a sangre cero
+2026-12-18T21:55:43.2526361Z OK | fase 7: sin regeneración nocturna con sangre cero
+2026-12-18T21:55:43.4137467Z OK | fase 7: baja válida recupera una sangre desde cero
+2026-12-18T21:55:43.4950805Z OK | el golpe sin sangre no drena aun cuando la baja recupera recurso
+2026-12-18T21:55:48.5133812Z OK | fase 7: regeneración nocturna vuelve con sangre y envía exactamente 1 HP
+2026-12-18T21:55:48.5942129Z OK | HP real previo a la confirmación de regeneración
+2026-12-18T21:55:51.0119766Z OK | cierre 5 con descarga de Origins
+2026-12-18T21:55:51.0120413Z OK | sin excepciones sin controlar en arranque 5
+2026-12-18T21:55:51.0124102Z OK | resto del minuto guardado tras desconectar
+2026-12-18T21:55:51.0127605Z OK | fase 7: nueve razas sin consumo de sangre
+2026-12-18T21:55:51.0131521Z OK | diez nuevas razas, cuentas auxiliares y perfil histórico
+2026-12-18T21:55:51.0138529Z OK | integridad tras las fases 4 y 6
+2026-12-18T21:55:51.0265519Z RESULTADO | Integración aprobada
