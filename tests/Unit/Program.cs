@@ -56,6 +56,23 @@ static object? Sql(string folder, string sql)
 var json = Resource.Read("vampiro.json");
 var rules = Rules.Parse(json);
 
+Test("Calendario lunar conserva noches tras reinicio", () =>
+{
+    string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+    try
+    {
+        var path=Path.Combine(folder,"calendar.txt");
+        var calendar=new LunarCalendar(path);
+        calendar.Load();
+        for(int i=0;i<6;i++) Assert(calendar.Advance(false,false,false)==LunarEvent.None);
+        var reopened=new LunarCalendar(path);
+        reopened.Load();
+        Assert(reopened.Nights==6);
+        Assert(reopened.Advance(false,false,false)==LunarEvent.BloodMoon);
+        Assert(reopened.Nights==7);
+    }
+    finally { if(Directory.Exists(folder)) Directory.Delete(folder,true); }
+});
 Test("Herencia lunar: antigüedad, resonancia y calendario", () =>
 {
     Assert(LunarHeritage.EffectiveAge(0)==0);
