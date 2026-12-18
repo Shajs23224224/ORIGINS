@@ -77,7 +77,7 @@ internal sealed class PlayerProfiles : IDisposable
                 {
                     existing.Advance(now);
                     existing.Alive = alive;
-                    if (now >= existing.Due || (!existing.Queued && existing.BloodElapsed >= 60000)) Schedule(existing);
+                    if (now >= existing.Due || (!existing.Failed && !existing.Queued && existing.BloodElapsed >= 60000)) Schedule(existing);
                     return existing.Token;
                 }
                 Detach(slot, now);
@@ -102,7 +102,7 @@ internal sealed class PlayerProfiles : IDisposable
             {
                 e.Advance(now);
                 e.BloodEnabled = enabled;
-                if(e.BloodElapsed>=60000 && !e.Queued) Schedule(e);
+                if(e.BloodElapsed>=60000 && !e.Queued && !e.Failed) Schedule(e);
             }
             _bloodEnabled = enabled;
         }
@@ -124,7 +124,7 @@ internal sealed class PlayerProfiles : IDisposable
         {
             if (!_slots.TryGetValue(slot, out var e) || e.Visit.Owner != account) return null;
             e.Advance(_now());
-            if(e.BloodElapsed>=60000 && !e.Queued) Schedule(e);
+            if(e.BloodElapsed>=60000 && !e.Queued && !e.Failed) Schedule(e);
             var p = e.Snapshot;
             return new ProfileView(e.Token, p, (p == null ? 0 : p.Connected-p.InVisit)+e.Total,
                 (p == null ? 0 : p.Alive-p.AliveInVisit)+e.Living, e.Failed, e.BloodElapsed);

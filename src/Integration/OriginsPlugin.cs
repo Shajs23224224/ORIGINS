@@ -425,7 +425,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
         {
             if(Host.Players[pair.Key] is not { } p||!CanHeal(p)||
                 core.Profiles?.Inspect(pair.Key,Identity(p)) is not { Error:false,Saved:{ } profile } view||
-                view.Session!=pair.Value||HealthFor(pair.Value,_lifeEpoch.GetValueOrDefault(pair.Value,-1)) is not { } life) continue;
+                view.Session!=pair.Value||HealthFor(pair.Value,_lifeEpoch.GetValueOrDefault(pair.Value,-1)) is not { } life)
+            {
+                if(_health.TryGetValue(pair.Value,out var paused)) paused.Sync.Pause();
+                continue;
+            }
             var sync=life.Sync;
             if(view.BloodDue) { sync.Pause(); continue; }
             // Jungle es una zona nativa; no se inventa un bioma del cliente.

@@ -1,4 +1,4 @@
-# ORIGINS 0.6.0-dev · Fases 4–6
+# ORIGINS 0.7.0-dev · Fases 4–7
 
 **Cada cuenta registrada tiene su propia ficha.** El primer inicio de sesión crea un perfil de nivel 1, con raza «Sin elegir», sin XP, sangre, Determinación, puntos ni habilidades. Las siguientes conexiones recuperan el perfil por la cuenta de TShock. Se contabilizan visitas, tiempo conectado y tiempo con vida. La elección y progresión racial están disponibles; la curación personalizada permanece en observación.
 
@@ -6,7 +6,7 @@
 
 1. Confirma la versión de TShock. La prueba se hizo en Linux x64 con TShock 6.2.1 para Terraria 1.4.5.8, TerrariaAPI 2.1, OTAPI 3.3.14 y .NET 9.
 2. Detén el servidor. Si ya usas Origins, guarda una copia de la DLL anterior y de la carpeta de datos. Reemplaza únicamente la DLL de Origins en `ServerPlugins`. Usa la del ZIP o la descarga individual, nunca ambas. Conserva `TShockAPI.dll` y los demás complementos.
-3. Inicia TShock. El registro debe mostrar `[Origins] Perfiles activos | SQLite v3`. En consola ejecuta `origins diagnostico`. Si quieres que cada personaje empiece de cero, comprueba que indique `SSC activo`. Origins respeta la configuración de TShock, incluidos los permisos de excepción de SSC.
+3. Inicia TShock. El registro debe mostrar `[Origins] Perfiles activos | SQLite v4`. En consola ejecuta `origins diagnostico`. Si quieres que cada personaje empiece de cero, comprueba que indique `SSC activo`. Origins respeta la configuración de TShock, incluidos los permisos de excepción de SSC.
 4. Entra al mundo, inicia sesión en TShock y escribe `/perfil`. Si ya había un comando con ese nombre, usa `/origins perfil`. Si acabas de entrar y ves «Perfil en carga», repite la consulta tras unos instantes.
 5. Sal y vuelve a entrar con la misma cuenta. Las visitas deben aumentar en una unidad y el tiempo total debe conservarse. Un reinicio ordenado también guarda las sesiones abiertas.
 
@@ -34,7 +34,7 @@ La consola usa los mismos comandos sin la barra, excepto el perfil personal que 
 
 ## Guardado y recuperación
 
-El inicio de sesión, el guardado periódico de 30 segundos y la salida pasan por un único escritor en segundo plano. Los pulsos dependen de la actualización del mundo. Las operaciones de progreso usan una revisión y una clave única. Un fallo revierte los datos de la operación completa. Un cambio en el tiempo conectado no consume revisiones de los atributos.
+El inicio de sesión, el guardado periódico de 30 segundos y la salida pasan por un único escritor en segundo plano. Los pulsos dependen de la actualización del mundo. Las operaciones de progreso usan una revisión y una clave única. Un fallo revierte los datos de la operación completa. Un cambio solo de tiempo conectado no consume revisiones; el consumo de sangre sí registra una mutación.
 
 Un cierre abrupto puede perder el tiempo desde el último guardado confirmado. Si una base permanece bloqueada o el disco está lleno, el último guardado puede fallar. Con la cuenta conectada, resuelve el bloqueo y solicita `origins guardar`. Verifica la consola y el diagnóstico antes de cerrar. El contador de errores es acumulativo desde el arranque. SQL de un servidor distinto, tablas incompletas y versiones incompatibles suspenden la apertura. Nunca borres la base como primer método de recuperación.
 
@@ -42,7 +42,7 @@ Para respaldar, detén el servidor de manera ordenada y conserva la carpeta de d
 
 ## Desarrollo y pruebas
 
-Los componentes principales son `src/Core/PlayerProfiles.cs` para coordinar sesiones y escrituras, `src/Data/ProfileStore.cs` para transacciones, `src/Integration/OriginsPlugin.cs` para TShock y `db/003.sql` para la migración. La siguiente fase puede enviar cambios inmutables mediante `ApplyAsync` usando la sesión y revisión actuales. El resultado se debe comprobar antes de anunciar éxito y solo debe responderse al dueño de esa generación de sesión.
+Los componentes principales son `src/Core/PlayerProfiles.cs` para coordinar sesiones y escrituras, `src/Data/ProfileStore.cs` para transacciones, `src/Integration/OriginsPlugin.cs` para TShock y `db/003.sql` y `db/004.sql` para las migraciones. La siguiente fase puede enviar cambios inmutables mediante `ApplyAsync` usando la sesión y revisión actuales. El resultado se debe comprobar antes de anunciar éxito y solo debe responderse al dueño de esa generación de sesión.
 
 Para compilar, extrae [TShock 6.2.1](https://github.com/Pryaxis/TShock/releases/tag/v6.2.1) fuera del proyecto. En Linux extrae también el TAR. Usa el SDK .NET 9 y define `TSHOCK_DIR` con el directorio que contiene `bin` y `ServerPlugins`. Ejecuta desde la raíz del código.
 

@@ -470,8 +470,14 @@ def smoke(lab):
                 packet=vamp.waitpacket(66)
                 slot,amount=struct.unpack("<Bh",packet[:3])
                 check(slot==vamp.slot and amount==1,"fase 7: regeneración nocturna vuelve con sangre y envía exactamente 1 HP")
-                vamp.send(16,struct.pack("<Bhh",vamp.slot,21,100))
+                # Consultar el HP real del motor inmediatamente antes de responder.
+                # El cliente de protocolo no ejecuta regeneración/daño vanilla.
+                hp_log=cmd("!originslab OriginsCuatro OrigenRaza1 hp","HP OrigenRaza1 [0-9]+/100")
+                actual=int(re.search(r"HP OrigenRaza1 ([0-9]+)/100",hp_log).group(1))
+                check(0<actual<100,"HP real previo a la confirmación de regeneración")
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,actual+amount,100))
                 time.sleep(.3)
+                cmd("!originslab OriginsCuatro OrigenRaza1 hp",f"HP OrigenRaza1 {actual+amount}/100")
                 cmd("diagnostico",r"Curación enviada 1 .*sincronizadas 1 .*HP 1 ")
     state=sql("select blood_clock_ms from progress where account_id=?",(vampire_id,))
     check(0<=state[0][0]<60000,"resto del minuto guardado tras desconectar")
