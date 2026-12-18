@@ -249,7 +249,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         long spawn=SpawnKey(npc); int before=npc.life,type=npc.type; bool boss=npc.boss;
         var scope=new StrikeScope(npc);
         args.ContinueExecution=false; _strike=scope;
-        try { args.HookReturnValue=args.OriginalMethod(args.Damage,args.knockBack,args.hitDirection,args.crit,args.fromNet,args.entity); }
+        try { args.HookReturnValue=args.OriginalMethod(npc,args.Damage,args.knockBack,args.hitDirection,args.crit,args.fromNet,args.entity); }
         finally { _strike=null; }
         // Transformaciones/reciclado deben descartarse. Las bajas se confirman por el hook NpcKilled.
         if(npc.type!=type || (!scope.Killed && !npc.active)) return;
