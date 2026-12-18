@@ -667,7 +667,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var e=state.Evolution;
         string next=state.Level>=ExperienceEngine.MaxLevel?"nivel máximo":$"faltan {ExperienceEngine.Remaining(state)} XP";
         p.SendInfoMessage($"Nivel {state.Level}/100 | XP {state.Xp} | {next} | rango {EvolutionEngine.Rank(state.Level)}");
-        p.SendInfoMessage($"Evolución {EvolutionEngine.Name(state)} | bajas {e.Kills} | élites {e.Elites} | jefes {e.Bosses} | minijefes {e.Minibosses}");
+        p.SendInfoMessage($"Evolución {EvolutionEngine.RacialHierarchy(state)??EvolutionEngine.Name(state)} | bajas {e.Kills} | élites {e.Elites} | jefes {e.Bosses} | minijefes {e.Minibosses}");
     }
 
     private void XpCommand(CommandArgs args)
@@ -686,6 +686,13 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(action=="lista"&&args.Parameters.Count<=1)
         {
             ShowXp(p,state);
+            if(state.Race=="vampiro")
+            {
+                p.SendInfoMessage("Jerarquía racial: "+EvolutionEngine.RacialHierarchy(state));
+                p.SendInfoMessage("Especializaciones originales: "+string.Join(", ",EvolutionEngine.VampireSpecializations)+" (pendientes de activación).");
+                p.SendInfoMessage("Vampiro Primordial: desbloqueo pendiente de validación.");
+                return;
+            }
             foreach(var branch in EvolutionEngine.ForRace(state.Race))
             {
                 if(branch.Secret && !EvolutionEngine.Eligible(state,branch) && EvolutionEngine.Current(state)!=branch) continue;
