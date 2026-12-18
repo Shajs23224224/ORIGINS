@@ -23,6 +23,23 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private readonly object _combatGate = new();
     private readonly Dictionary<int,(int Generation,int Type,long Spawn)> _spawns = [];
     private long _spawnId;
+    // OTAPI 3.3.14 añade un parámetro entero al método original. Resolver su
+    // nombre y miembro exactos una vez; si una distribución difiere, no interceptar.
+    private static readonly Func<HookEvents.Terraria.NPC.StrikeNPCEventArgs,int>? StrikeExtra=BindStrikeExtra();
+    private static Func<HookEvents.Terraria.NPC.StrikeNPCEventArgs,int>? BindStrikeExtra()
+    {
+        var type=typeof(HookEvents.Terraria.NPC.StrikeNPCEventArgs);
+        var invoke=typeof(HookEvents.Terraria.NPC.StrikeNPCEventArgs.OriginalMethodDelegate).GetMethod("Invoke");
+        var parameters=invoke?.GetParameters();
+        if(parameters==null || parameters.Length!=7 || parameters[5].ParameterType!=typeof(int)) return null;
+        var name=parameters[5].Name;
+        if(name==null) return null;
+        var field=type.GetField(name);
+        if(field?.FieldType==typeof(int)) return e=>(int)field.GetValue(e)!;
+        var property=type.GetProperty(name);
+        if(property?.PropertyType==typeof(int)) return e=>(int)property.GetValue(e)!;
+        return null;
+    }
     [ThreadStatic] private static StrikeScope? _strike;
     private sealed class StrikeScope(NPC npc) { public readonly NPC Npc=npc; public bool Killed; }
     private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _completed=new();
@@ -91,6 +108,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 try
                 {
                     core.Load(true);
+                    Info("Adaptador StrikeNPC: "+(StrikeExtra!=null?"firma enlazada":"firma desconocida; recompensas desactivadas"));
                     Info("Perfiles activos | SQLite v3 | combate observado | habilidades explícitas con permiso.");
                 }
                 catch (Exception e)
@@ -235,7 +253,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private void EngineStrike(NPC npc,HookEvents.Terraria.NPC.StrikeNPCEventArgs args)
     {
         var core=_core;
-        if(!args.ContinueExecution || core?.Config is not { } rules || !_worldReady ||
+        if(StrikeExtra==null || !args.ContinueExecution || core?.Config is not { } rules || !_worldReady ||
            args.entity is not Player actor || actor.whoAmI<0 || actor.whoAmI>=Host.Players.Length ||
            Host.Players[actor.whoAmI] is not { IsLoggedIn:true, RealPlayer:true, Active:true } player ||
            player.Account==null || !ReferenceEquals(actor,player.TPlayer) || !Living(player) ||
@@ -247,9 +265,10 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var view=core.Profiles?.Inspect(player.Index,Identity(player));
         if(view is not { Error:false,Saved:{ } saved } || !Races.Known(saved.State.Race)) return;
         long spawn=SpawnKey(npc); int before=npc.life,type=npc.type; bool boss=npc.boss;
+        int extra=StrikeExtra(args);
         var scope=new StrikeScope(npc);
         args.ContinueExecution=false; _strike=scope;
-        try { args.HookReturnValue=args.OriginalMethod(npc,args.Damage,args.knockBack,args.hitDirection,args.crit,args.fromNet,args.entity); }
+        try { args.HookReturnValue=args.OriginalMethod(args.Damage,args.knockBack,args.hitDirection,args.crit,args.fromNet,extra,args.entity); }
         finally { _strike=null; }
         // Transformaciones/reciclado deben descartarse. Las bajas se confirman por el hook NpcKilled.
         if(npc.type!=type || (!scope.Killed && !npc.active)) return;

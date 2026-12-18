@@ -15,6 +15,7 @@ class Client:
         self.s=socket.create_connection(('127.0.0.1', port), timeout=6)
         self.s.settimeout(8)
         self.inp=self.s.makefile('rb')
+        self.buff_packets=0
     def close(self):
         self.inp.close()
         self.s.close()
@@ -25,6 +26,7 @@ class Client:
         if not h: raise EOFError("server closed")
         size,t=struct.unpack('<HB',h)
         data=self.inp.read(size-3)
+        if t==55: self.buff_packets+=1
         if t==2:raise RuntimeError('El servidor de laboratorio rechazó la conexión')
         return t,data
     def waitpacket(self,n):
@@ -177,7 +179,7 @@ def smoke(lab):
         with sqlite3.connect(data/"tshock.sqlite") as con:
             return con.execute("SELECT ID FROM Users WHERE Username=?",(name,)).fetchone()[0]
     with run(lab,1,clients) as (cmd,connect):
-        check(config.exists() and db.exists(), "configuración y SQLite creadas con la DLL sola")
+        check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         original=config.read_text()
         cmd("estado","ORIGINS 0.6.0-dev .*observe")
         cmd("prueba",r"\+2 HP teóricos")
@@ -306,8 +308,10 @@ def smoke(lab):
                     player.until("Raza no disponible")
                     player.command("/habilidad")
                     player.until("/habilidad usar")
+                    before_buff=player.buff_packets
                     player.command("/habilidad usar")
                     player.until("Habilidad enviada")
+                    check(player.buff_packets>before_buff,"paquete nativo de buff recibido: "+race)
                     player.command("/habilidad usar")
                     player.until("Enfriamiento")
                     aid=account(name)
