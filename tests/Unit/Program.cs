@@ -56,6 +56,18 @@ static object? Sql(string folder, string sql)
 var json = Resource.Read("vampiro.json");
 var rules = Rules.Parse(json);
 
+Test("Genética: siete calidades originales y aislamiento de penalizaciones", () =>
+{
+    int[] expected=[9000,10000,10500,11000,11500,12000,12500];
+    foreach(var quality in Enum.GetValues<GeneticQuality>())
+    {
+        Assert(GeneticsEngine.BasisPoints(quality)==expected[(int)quality]);
+        Assert(GeneticsEngine.Advantage(-10,quality)==-10);
+        Assert(GeneticsEngine.Advantage(0,quality)==0);
+    }
+    Assert(GeneticsEngine.Attribute(100,10,20,-5,20,GeneticQuality.Divine)==150);
+    Assert(GeneticsEngine.Attribute(100,10,20,-5,20,GeneticQuality.Common)==145);
+});
 Test("Calendario lunar conserva noches tras reinicio", () =>
 {
     string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
