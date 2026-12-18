@@ -983,6 +983,20 @@ foreach(var race in Races.All.Values)
         Assert(claimed.State.Xp==after.State.Xp+(race.Id=="humano"?120:100)&&claimed.State.Evolution.Missions==1);
         Assert(EvolutionEngine.Claim(claimed,mission,rules,true).Change==null);
         Assert(store.Apply(v,claim,203).Result==Commit.Duplicate);
+        if(race.Id=="vampiro")
+        {
+            Assert(!EvolutionEngine.Eligible(claimed.State,hunt)&&!EvolutionEngine.Eligible(claimed.State,other));
+            Assert(EvolutionEngine.Choose(claimed,hunt,true).Change==null);
+            var expected=new[]{(1,"Vampiro recién nacido"),(10,"Vampiro joven"),(20,"Vampiro adulto"),(35,"Vampiro superior"),(50,"Vampiro noble"),(65,"Vampiro ancestral"),(80,"Nosferatu"),(90,"Emperador Vampiro"),(100,"Dios de la Sangre")};
+            foreach(var (level,name) in expected)
+                Assert(EvolutionEngine.RacialHierarchy(claimed.State with { Level=level })==name);
+            Assert(EvolutionEngine.VampireSpecializations.SequenceEqual(new[]{"Berserker","Noble","Sanguíneo"}));
+            Assert(!EvolutionEngine.VampirePrimordialMilestones(99999,30));
+            Assert(!EvolutionEngine.VampirePrimordialMilestones(100000,29));
+            Assert(EvolutionEngine.VampirePrimordialMilestones(100000,30));
+            Assert(!EvolutionEngine.Eligible(claimed.State with { Level=100,Xp=99000,Evolution=new(0,300,25,5,0,7) },secret));
+            return;
+        }
         Assert(EvolutionEngine.Eligible(claimed.State,hunt)&&EvolutionEngine.Eligible(claimed.State,other));
         var choices=new EvolutionChoices();var token=new Session(claimed.AccountId,1);
         Assert(choices.Select(token,claimed,hunt,100)&&choices.Confirm(token,claimed,60100)==null);
