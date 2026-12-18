@@ -29,16 +29,8 @@ internal static class RacialSkills
 
     public static (Change? Change,string Reason) Activate(Profile profile,Rules rules,long now,bool alive)
     {
-        if(!alive || now<0 || !Races.All.TryGetValue(profile.State.Race,out var race)) return (null,"Raza o estado no válido.");
-        var terms=Terms(race,rules);
-        var skill=profile.State.Abilities.GetValueOrDefault(race.Skill,new Skill(1,0));
-        if(race.Id=="vampiro" && Resource(profile.State)==0) return (null,"Recurso insuficiente.");
-        if(skill.ReadyUtc>now) return (null,$"Enfriamiento: {skill.ReadyUtc-now}s.");
-        if(Resource(profile.State)<terms.Cost) return (null,"Recurso insuficiente.");
-        if(now>long.MaxValue-terms.Cooldown) return (null,"Reloj fuera de rango.");
-        var next=SetResource(profile.State,Resource(profile.State)-terms.Cost);
-        next=next with { Abilities=next.Abilities.SetItem(race.Skill,new Skill(Math.Max(1,skill.Rank),now+terms.Cooldown)) };
-        return (new(Guid.NewGuid(),"racial_skill",profile.Revision,next),"");
+        if(!Races.All.TryGetValue(profile.State.Race,out var race)) return (null,"Raza o estado no válido.");
+        return AbilityCatalog.Activate(profile,AbilityCatalog.All[race.Skill],rules,now,alive);
     }
 
     // Solo se invoca con bajas verificadas. Nunca desde el paquete de golpe ni desde un NPC ambiental.

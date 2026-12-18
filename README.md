@@ -1,4 +1,4 @@
-# ORIGINS 0.7.0-dev · Fases 4–7
+# ORIGINS 0.8.0-dev · Fases 4–8
 
 **Cada cuenta registrada tiene su propia ficha.** El primer inicio de sesión crea un perfil de nivel 1, con raza «Sin elegir», sin XP, sangre, Determinación, puntos ni habilidades. Las siguientes conexiones recuperan el perfil por la cuenta de TShock. Se contabilizan visitas, tiempo conectado y tiempo con vida. La elección y progresión racial están disponibles; la curación personalizada permanece en observación.
 
@@ -73,3 +73,10 @@ El modo experimental `active` se habilita explícitamente con el JSON y
 [Vampirismo y reloj persistente de sangre](docs/FASE-7-VAMPIRISMO.md).
 SQLite v4 migra automáticamente perfiles existentes. Respalda los datos
 antes de actualizar. /recurso para las diez razas y /frenesi para el vampiro.
+
+## ORIGINS 0.8.0-dev (fase 8)
+
+[Catálogo de habilidades, rangos y formas](docs/FASE-8-HABILIDADES.md).
+/habilidades o /habilidad lista, /habilidad info <id>,
+/habilidad aprender <id>, /habilidad mejorar <id> y /habilidad usar <id>.
+SQLite v4 se conserva; las transformaciones requieren modo active.

@@ -127,7 +127,7 @@ def run(lab, number, clients):
                 time.sleep(.4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.7.0.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.8.0.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -184,13 +184,13 @@ def smoke(lab):
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.7.0-dev .*observe")
+        cmd("estado","ORIGINS 0.8.0-dev .*observe")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v4" in before, "SSC activo y esquema 4")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.7.0-dev")
+            one.until("ORIGINS 0.8.0-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -227,7 +227,7 @@ def smoke(lab):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.7.0-dev")
+                    one.until("ORIGINS 0.8.0-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -246,7 +246,7 @@ def smoke(lab):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.7.0-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.8.0-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -320,6 +320,8 @@ def smoke(lab):
                     player.until("Raza no disponible")
                     player.command("/recurso")
                     player.until("/habilidad usar")
+                    player.command("/habilidades")
+                    player.until("rango 0/3 | Bloqueada")
                     before_buff=player.buff_packets
                     player.command("/frenesi" if race=="vampiro" else "/habilidad usar")
                     player.until("Habilidad enviada")
@@ -484,6 +486,88 @@ def smoke(lab):
     check(sql("select count(*) from progress join profile using(account_id) where race!='vampiro' and (blood_clock_ms!=0 or visit_blood_ms!=0)")==[(0,)],"fase 7: nueve razas sin consumo de sangre")
     check(sql("select count(*) from profile where race!='sin_elegir'")==[(13,)],"diez nuevas razas, cuentas auxiliares y perfil histórico")
     check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[],"integridad tras las fases 4 y 6")
+
+    # Fase 8: progreso avanzado de laboratorio, preparado con servidor parado.
+    # No se insertan filas de habilidad nuevas; comandos reales aprenden/mejoran.
+    forms=("forma_heroica","forma_nocturna","forma_infernal","forma_celestial","forma_silvestre",
+           "forma_lich","forma_bestial","forma_draconica","forma_titan","forma_colosal")
+    passives=("resiliencia","sed_nocturna","sacrificio","luz_vital","savia","vigor_necrotico",
+              "olfato","calor_interno","aguante","adaptacion")
+    innates=("superacion","frenesi","furia","bendicion","afinidad","necrosis","instinto","llama","fortaleza","amorfo")
+    with sqlite3.connect(db) as con:
+        for idx,race in enumerate(races):
+            aid=account("OrigenRaza"+str(idx))
+            con.execute("update profile set xp=11000, blood=? where account_id=?",(100 if race=="vampiro" else 0,aid))
+            con.execute("update progress set level=12,free_points=11,determination=?,blood_clock_ms=0 where account_id=?",(100 if race=="humano" else 0,aid))
+            con.execute("update ability set ready_utc=0 where account_id=?",(aid,))
+            if race not in ("humano","vampiro"):
+                con.execute("update attribute set points=100 where account_id=? and code='recurso_racial'",(aid,))
+    with run(lab,6,clients) as (cmd,connect):
+        for idx,race in enumerate(races):
+            name="OrigenRaza"+str(idx);aid=account(name);form=forms[idx]
+            passive=passives[idx];innate=innates[idx]
+            with connect(name) as player:
+                player.command("/habilidad usar "+form)
+                player.until("Habilidad bloqueada")
+                player.command("/habilidad usar "+passive)
+                player.until("Habilidad pasiva")
+                player.command("/habilidad aprender "+forms[(idx+1)%len(forms)])
+                player.until("Habilidad no disponible")
+                player.command("/habilidad aprender "+form)
+                player.until("Habilidad entrenada: "+form+" | rango 1")
+                player.command("/habilidad aprender "+form)
+                player.until("Habilidad ya aprendida")
+                player.command("/habilidad mejorar "+form)
+                player.until("Habilidad entrenada: "+form+" | rango 2")
+                if race!="vampiro":
+                    player.command("/habilidad mejorar "+innate)
+                    player.until("Habilidad entrenada: "+innate+" | rango 2")
+                    player.command("/habilidad mejorar "+passive)
+                    player.until("Habilidad entrenada: "+passive+" | rango 2")
+                else:
+                    player.command("/habilidad mejorar "+innate)
+                    player.until("Rango máximo")
+                expected_points=9 if race=="vampiro" else 7
+                check(sql("select free_points from progress where account_id=?",(aid,))==[(expected_points,)]
+                      and sql("select rank from ability where account_id=? and code=?",(aid,form))==[(2,)],
+                      "fase 8: aprendizaje, rango y gasto atómico de puntos: "+race)
+                if idx==0:
+                    observe=json.loads(config.read_text());observe["mode"]="observe";config.write_text(json.dumps(observe))
+                    cmd("recargar","configuración validada y aplicada en observe")
+                    player.command("/habilidad usar "+form)
+                    player.until("Transformación requiere modo active")
+                    observe["mode"]="active";config.write_text(json.dumps(observe))
+                    cmd("recargar","configuración validada y aplicada en active")
+                    check(sql("select ready_utc from ability where account_id=? and code=?",(aid,form))==[(0,)],"forma bloqueada en observe sin consumir")
+                before_buff=player.buff_packets
+                player.command("/habilidad usar "+form)
+                player.until("Habilidad enviada")
+                check(player.buff_packets>=before_buff+2,"forma racial: dos buffs nativos en TShock: "+race)
+                player.command("/habilidad info "+form)
+                player.until("rango 2/3 | Activa")
+                player.command("/habilidad usar")
+                player.until("Hay una habilidad activa o pendiente")
+                player.command("/habilidad usar "+form)
+                player.until("Enfriamiento")
+                if race=="humano":
+                    remaining=sql("select determination from progress where account_id=?",(aid,))
+                elif race=="vampiro":
+                    remaining=sql("select blood from profile where account_id=?",(aid,))
+                else:
+                    remaining=sql("select points from attribute where account_id=? and code='recurso_racial'",(aid,))
+                check(remaining==[(60,)] and sql("select ready_utc from ability where account_id=? and code=?",(aid,innate))==[(0,)],
+                      "una sola activación, sin gasto por intentos bloqueados: "+race)
+                cooldown=sql("select ready_utc from ability where account_id=? and code=?",(aid,form))
+                check(cooldown[0][0]>int(time.time()),"cooldown persistente de forma: "+race)
+            with connect(name) as player:
+                player.command("/habilidad info "+form)
+                player.until("rango 2/3 | Enfriamiento")
+                player.command("/habilidad usar "+form)
+                player.until("Enfriamiento")
+                check(sql("select ready_utc from ability where account_id=? and code=?",(aid,form))==cooldown,
+                      "reconexión cancela forma sin restaurar recurso/cooldown: "+race)
+    check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[],
+          "fase 8: integridad SQLite con las 30 habilidades")
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory(prefix="origins-") as tmp:

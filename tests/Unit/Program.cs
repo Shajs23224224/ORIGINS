@@ -774,6 +774,112 @@ Test("Frenesí, etapas y drenaje: balance exacto y restablecimiento de pulso", (
     Assert(!h.Pulse(9999,5,true) && h.Pulse(14999,5,true));
 });
 
+Test("Catálogo de fase 8: tres habilidades por raza, IDs únicos y límites", () =>
+{
+    Assert(AbilityCatalog.All.Count==30 && AbilityCatalog.All.Keys.Distinct().Count()==30);
+    foreach(var r in Races.All.Values)
+    {
+        var items=AbilityCatalog.ForRace(r.Id).ToArray();
+        Assert(items.Length==3 && items.Select(x=>x.Kind).Distinct().Count()==3);
+        Assert(items.Single(x=>x.Kind==AbilityKind.Activa).Id==r.Skill);
+        Assert(items.All(x=>x.Id.Length<=32 && x.MaxRank is >=1 and <=3));
+        var form=items.Single(x=>x.Kind==AbilityKind.Transformacion);
+        Assert(form.Buff>0&&form.ExtraBuff>0&&form.Buff!=form.ExtraBuff&&form.Cost==40&&form.LevelFor(1)==6);
+    }
+});
+foreach(var race in Races.All.Values)
+{
+    Test($"Fase 8: aprendizaje, rangos, requisitos y cooldown de {race.Id}", () =>
+    {
+        var folder=Db();var visit=Player();
+        using var store=new ProfileStore(folder);
+        var original=Join(store,visit);
+        var chosen=store.Apply(visit,Races.Choose(original,race.Id,true,rules),200).Current;
+        var items=AbilityCatalog.ForRace(race.Id).ToArray();
+        var innate=items.Single(x=>x.Kind==AbilityKind.Activa);
+        var passive=items.Single(x=>x.Kind==AbilityKind.Pasiva);
+        var form=items.Single(x=>x.Kind==AbilityKind.Transformacion);
+        var activeRules=rules with { Mode="active" };
+        Assert(AbilityCatalog.Rank(chosen.State,innate)==1 && AbilityCatalog.Rank(chosen.State,passive)==1);
+        Assert(AbilityCatalog.Rank(chosen.State,form)==0);
+        Assert(AbilityCatalog.State(chosen.State,form,activeRules,200,true)==AbilityState.Bloqueada);
+        Assert(AbilityCatalog.Activate(chosen,passive,activeRules,200,true).Change==null);
+        Assert(AbilityCatalog.Train(chosen,form,true,true).Change==null);
+        var high=chosen.State with { Level=12,FreePoints=11,Xp=11000 };
+        high=RacialSkills.SetResource(high,100);
+        var p=store.Apply(visit,new(Guid.NewGuid(),"test_fixture",chosen.Revision,high),201).Current;
+        Assert(AbilityCatalog.Train(p,form,false,true).Change==null);
+        Assert(AbilityCatalog.Train(p with { State=p.State with { FreePoints=0 } },form,true,true).Change==null);
+        var learn=AbilityCatalog.Train(p,form,true,true).Change!;
+        var learned=store.Apply(visit,learn,202).Current;
+        Assert(learned.State.FreePoints==10 && AbilityCatalog.Rank(learned.State,form)==1);
+        Assert(store.Apply(visit,learn,202).Result==Commit.Duplicate);
+        Assert(AbilityCatalog.Train(learned,form,true,true).Change==null);
+        var upgraded=store.Apply(visit,AbilityCatalog.Train(learned,form,true,false).Change!,203).Current;
+        Assert(upgraded.State.FreePoints==9 && AbilityCatalog.Terms(upgraded.State,form,activeRules)==(40,20,180));
+        Assert(AbilityCatalog.Activate(upgraded,form,rules,204,true).Change==null);
+        Assert(AbilityCatalog.Activate(upgraded,form,activeRules,204,false).Change==null);
+        var used=store.Apply(visit,AbilityCatalog.Activate(upgraded,form,activeRules,204,true).Change!,204).Current;
+        Assert(RacialSkills.Resource(used.State)==60 && used.State.Abilities[form.Id]==new Skill(2,384));
+        Assert(AbilityCatalog.State(used.State,form,activeRules,205,true,active:form.Id)==AbilityState.Activa);
+        Assert(AbilityCatalog.State(used.State,form,activeRules,383,true)==AbilityState.Enfriamiento);
+        Assert(AbilityCatalog.State(used.State,form,activeRules,384,true)==AbilityState.Disponible);
+        Assert(AbilityCatalog.Activate(used,form,activeRules,383,true).Change==null);
+        if(race.Id!="vampiro")
+        {
+            var higher=store.Apply(visit,AbilityCatalog.Train(used,innate,true,false).Change!,205).Current;
+            Assert(AbilityCatalog.Terms(higher.State,innate,activeRules).Duration==race.Duration+2);
+            var second=store.Apply(visit,AbilityCatalog.Train(higher,passive,true,false).Change!,206).Current;
+            Assert(AbilityCatalog.PassiveBonus(second.State)==1 && second.State.FreePoints==7);
+        }
+        else
+        {
+            Assert(AbilityCatalog.Train(used,innate,true,false).Change==null && AbilityCatalog.Train(used,passive,true,false).Change==null);
+            Assert(AbilityCatalog.Terms(used.State,innate,activeRules)==(30,15,180));
+        }
+        var reconnect=store.Checkpoint(Player(),new(0,0,300),true);
+        Assert(reconnect.State.Abilities[form.Id]==new Skill(2,384)&&RacialSkills.Resource(reconnect.State)==60);
+    });
+}
+Test("Fase 8: aislamiento entre razas, puntos y estados", () =>
+{
+    using var store=new ProfileStore(Db());var v=Player();
+    var p=store.Apply(v,Races.Choose(Join(store,v),"humano",true,rules),200).Current;
+    var wrong=AbilityCatalog.All["forma_nocturna"];
+    Assert(AbilityCatalog.Activate(p,wrong,rules,201,true).Change==null);
+    Assert(AbilityCatalog.Train(p,wrong,true,true).Change==null);
+    var high=p with { State=p.State with { Level=12, FreePoints=2 } };
+    var s=AbilityCatalog.All["resiliencia"];
+    var rank2=AbilityCatalog.Train(high,s,true,false).Change!.Next;
+    Assert(rank2.FreePoints==1 && RacialPassives.Rate(rank2,rules,20,100,true,false)==225);
+    var rank3=AbilityCatalog.Train(high with { State=rank2 },s,true,false).Change!.Next;
+    Assert(rank3.FreePoints==0 && RacialPassives.Rate(rank3,rules,20,100,true,false)==250);
+    Assert(AbilityCatalog.Train(high with { State=rank3 },s,true,false).Change==null);
+    Assert(RacialPassives.Rate(rank3,rules,26,100,true,false)==0);
+});
+Test("Fase 8: máximo un efecto, reserva exclusiva, expiración y cancelación por vida", () =>
+{
+    var life=new AbilityLife();
+    Assert(life.TryBegin("forma",100)&&!life.TryBegin("otra",101));
+    Assert(life.Inspect(101).Pending=="forma");
+    Assert(!life.Complete("otra",102,18)&&life.Complete("forma",102,18));
+    Assert(life.Inspect(18101).Active=="forma"&&!life.TryBegin("otra",18101));
+    Assert(life.Inspect(18102).Active==null&&life.TryBegin("otra",18102));
+    life.Abandon("otra");Assert(life.TryBegin("forma",18103));
+    life.Cancel();
+    Assert(life.Inspect(18104)==(null,null,0L)&&!life.Complete("forma",18104,18)&&!life.TryBegin("otra",18104));
+    var otherLife=new AbilityLife();
+    Assert(otherLife.TryBegin("otra",18104));
+});
+Test("Fase 8: subida de rango no reinicia cooldown", () =>
+{
+    using var store=new ProfileStore(Db());var v=Player();
+    var p=store.Apply(v,Races.Choose(Join(store,v),"humano",true,rules),200).Current;
+    var skill=AbilityCatalog.All["superacion"];
+    var next=AbilityCatalog.Activate(p,skill,rules,201,true).Change!.Next;
+    var change=AbilityCatalog.Train(p with { State=next with { Level=6,FreePoints=1 } },skill,true,false).Change!;
+    Assert(change.Next.Abilities[skill.Id]==new Skill(2,291));
+});
 Directory.Delete(root,true);
 Console.WriteLine($"Resultado | {total-failed}/{total} correctas | {failed} fallos");
 return failed == 0 ? 0 : 1;

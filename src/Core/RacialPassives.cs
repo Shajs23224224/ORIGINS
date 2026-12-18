@@ -15,15 +15,16 @@ internal static class RacialPassives
     {
         if(max<=0||hp<=0||hp>=max||RacialSkills.Resource(p)<=0) return 0;
         var critical=100L*hp<=25L*max;
+        int bonus=AbilityCatalog.PassiveBonus(p);
         int rate=p.Race switch
         {
             "vampiro" => 100L*hp<=(long)max*rules.Drain.CriticalAtOrBelowPercent
                 ?rules.Drain.CriticalBps:rules.Stages.Last(s=>s.Xp<=p.Xp).BaseBps??rules.Drain.BaseBps,
-            "humano" when critical =>200,
-            "demonio" when active =>300,
-            "licántropo" or "licantropo" when !day =>200,
-            "draconido" when active =>200,
-            "slime" =>Math.Min(400,100+20*p.Attributes.Keys.Count(k=>k.StartsWith("abs_",StringComparison.Ordinal))),
+            "humano" when critical =>200+25*bonus,
+            "demonio" when active =>300+25*bonus,
+            "licántropo" or "licantropo" when !day =>200+25*bonus,
+            "draconido" when active =>200+25*bonus,
+            "slime" =>Math.Min(400,100+25*bonus+20*p.Attributes.Keys.Count(k=>k.StartsWith("abs_",StringComparison.Ordinal))),
             _=>0
         };
         if(p.Race=="vampiro"&&active) rate+=rules.Frenzy.BonusBps;
@@ -32,25 +33,27 @@ internal static class RacialPassives
     public static int KillHeal(Progress p,bool boss,bool day,int hp,int max)
     {
         if(RacialSkills.Resource(p)<=0||hp<=0||hp>=max) return 0;
+        int bonus=AbilityCatalog.PassiveBonus(p);
         return p.Race switch
         {
-            "demonio"=>boss?5:2,
-            "draconido"=>boss?5:2,
-            "enano" when 2L*hp<=max=>boss?4:2,
-            "no_muerto" when !day=>boss?4:1,
+            "demonio"=>(boss?5:2)+bonus,
+            "draconido"=>(boss?5:2)+bonus,
+            "enano" when 2L*hp<=max=>(boss?4:2)+bonus,
+            "no_muerto" when !day=>(boss?4:1)+bonus,
             _=>0
         };
     }
     public static (int Hp,int Seconds) Recovery(Progress p,Rules rules,bool day,bool forest,bool active)
     {
         if(RacialSkills.Resource(p)<=0) return default;
+        int bonus=AbilityCatalog.PassiveBonus(p);
         return p.Race switch
         {
             "vampiro" when !day=>(rules.Night.Heal,rules.Night.PeriodSeconds),
-            "angel" when day=>(active?2:1,5),
-            "elfo" when forest=>(active?2:1,6),
-            "no_muerto" when !day=>(active?2:1,6),
-            "enano" when active=>(1,8),
+            "angel" when day=>((active?2:1)+bonus,5),
+            "elfo" when forest=>((active?2:1)+bonus,6),
+            "no_muerto" when !day=>((active?2:1)+bonus,6),
+            "enano" when active=>(1+bonus,8),
             _=>default
         };
     }

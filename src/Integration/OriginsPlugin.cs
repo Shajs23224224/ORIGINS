@@ -50,6 +50,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     {
         public readonly long Epoch=epoch;
         public readonly HealthSync Sync=new();
+        public readonly AbilityLife Abilities=new();
         public long SeenReport;
     }
     private readonly record struct HpReport(long Epoch,int Hp,int Max,long At,long Serial);
@@ -93,12 +94,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     hooks.Bind(() => Commands.ChatCommands.Add(alias), () => Commands.ChatCommands.Remove(alias));
                 }
                 else Info("El alias perfil está ocupado. Usa /origins perfil.");
-                foreach (var name in new[] { "raza", "razas", "habilidad", "recurso", "frenesi" })
+                foreach (var name in new[] { "raza", "razas", "habilidad", "habilidades", "recurso", "frenesi" })
                 {
                     if (Commands.ChatCommands.Any(c=>c.Names.Contains(name,StringComparer.OrdinalIgnoreCase)))
-                        { if(name is "recurso" or "frenesi") { Info("Alias ocupado: "+name); continue; }
+                        { if(name is "recurso" or "frenesi" or "habilidades") { Info("Alias ocupado: "+name); continue; }
                         throw new InvalidOperationException("Comando ocupado: " + name); }
-                    var raceCommand = new Command(name switch { "raza"=>RaceCommand, "razas"=>RaceList, "recurso"=>ResourceCommand, "frenesi"=>FrenzyCommand, _=>SkillCommand }, name);
+                    var raceCommand = new Command(name switch { "raza"=>RaceCommand, "razas"=>RaceList, "recurso"=>ResourceCommand, "frenesi"=>FrenzyCommand, "habilidades"=>AbilityListCommand, _=>SkillCommand }, name);
                     hooks.Bind(()=>Commands.ChatCommands.Add(raceCommand),()=>Commands.ChatCommands.Remove(raceCommand));
                 }
                 hooks.Bind(() => ServerApi.Hooks.GamePostInitialize.Register(this, WorldReady),
@@ -126,7 +127,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 {
                     core.Load(true);
                     Info("Adaptador StrikeNPC: "+(StrikeExtra!=null?"firma enlazada":"firma desconocida; recompensas desactivadas"));
-                    Info("Perfiles activos | SQLite v3 | combate observado | habilidades explícitas con permiso.");
+                    Info($"Perfiles activos | SQLite v{Database.Version} | combate observado | habilidades explícitas con permiso.");
                 }
                 catch (Exception e)
                 {
@@ -310,7 +311,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
 
     private void ClearHealth(Session token)
     {
-        if(_health.TryRemove(token,out var old)&&old.Sync.Pending!=null) Interlocked.Increment(ref _healUnknown);
+        if(_health.TryRemove(token,out var old))
+        {
+            old.Abilities.Cancel();
+            if(old.Sync.Pending!=null) Interlocked.Increment(ref _healUnknown);
+        }
         _hpReports.TryRemove(token,out _);
     }
 
@@ -442,32 +447,37 @@ public sealed class OriginsPlugin : TerrariaPlugin
     }
 
     // Nunca ejecutar operaciones de Terraria desde el escritor SQLite.
-    private void Submit(TSPlayer player,Session token,Change change,Action<TSPlayer,Receipt>? confirmed)
+    private void Submit(TSPlayer player,Session token,Change change,Action<TSPlayer,Receipt>? confirmed,Action? settled=null,long? expectedEpoch=null)
     {
         var profiles=_core?.Profiles;
-        if(profiles==null || player.Account==null) return;
+        if(profiles==null || player.Account==null) { settled?.Invoke(); return; }
         int slot=player.Index;
-        long epoch=_lifeEpoch.GetValueOrDefault(token,0);
+        long epoch=expectedEpoch??_lifeEpoch.GetValueOrDefault(token,0);
+        if(_lifeEpoch.GetValueOrDefault(token,-1)!=epoch) { settled?.Invoke(); return; }
         try
         {
             var task=profiles.ApplyAsync(slot,token,change);
             _=task.ContinueWith(t=>
             {
-                if(t.IsFaulted) { _=t.Exception; return; }
-                if(t.IsCanceled || confirmed==null) return;
+                if(t.IsFaulted) { _=t.Exception; settled?.Invoke(); return; }
+                if(t.IsCanceled || confirmed==null) { settled?.Invoke(); return; }
                 var receipt=t.Result;
                 _completed.Enqueue(()=>
                 {
-                    if(Host.Players[slot] is not { IsLoggedIn:true, Active:true } current ||
-                        !ReferenceEquals(current,player) || current.Account==null ||
-                        profiles.Inspect(slot,Identity(current))?.Session!=token ||
-                        _lifeEpoch.GetValueOrDefault(token,-1)!=epoch) return;
-                    if(receipt.Result==Commit.Saved) confirmed(current,receipt);
-                    else current.SendErrorMessage("El cambio no se confirmó. Consulta /perfil.");
+                    try
+                    {
+                        if(Host.Players[slot] is not { IsLoggedIn:true, Active:true } current ||
+                            !ReferenceEquals(current,player) || current.Account==null ||
+                            profiles.Inspect(slot,Identity(current))?.Session!=token ||
+                            _lifeEpoch.GetValueOrDefault(token,-1)!=epoch) return;
+                        if(receipt.Result==Commit.Saved) confirmed(current,receipt);
+                        else current.SendErrorMessage("El cambio no se confirmó. Consulta /perfil.");
+                    }
+                    finally { settled?.Invoke(); }
                 });
             },TaskScheduler.Default);
         }
-        catch(InvalidOperationException) { if(confirmed!=null) player.SendErrorMessage("Perfil ocupado. Intenta nuevamente."); }
+        catch(InvalidOperationException) { settled?.Invoke(); if(confirmed!=null) player.SendErrorMessage("Perfil ocupado. Intenta nuevamente."); }
     }
 
     private static Account Identity(TSPlayer p) => new(p.Account.ID, p.Account.Registered ?? "");
@@ -519,12 +529,15 @@ public sealed class OriginsPlugin : TerrariaPlugin
         else p.SendInfoMessage("Uso: /razas, /raza info <raza>, /raza elegir <raza>, /raza confirmar, /raza cancelar");
     }
 
-    private void ResourceCommand(CommandArgs args) => SkillStatus(args,false,false);
-    private void FrenzyCommand(CommandArgs args) => SkillStatus(args,true,true);
-    private void SkillCommand(CommandArgs args) => SkillStatus(args,
-        args.Parameters.Count==1 && args.Parameters[0]=="usar",false);
+    private void ResourceCommand(CommandArgs args) => SkillStatus(args,"recurso",false);
+    private void FrenzyCommand(CommandArgs args) => SkillStatus(args,"frenesi",true);
+    private void AbilityListCommand(CommandArgs args) => SkillStatus(args,"lista",false);
+    private void SkillCommand(CommandArgs args) => SkillStatus(args,"habilidad",false);
 
-    private void SkillStatus(CommandArgs args,bool use,bool vampireOnly)
+    private static bool SkillAllowed(TSPlayer p) => Living(p) && p.HasPermission("origins.skill") &&
+        Main.ServerSideCharacter && !p.TPlayer.hostile;
+
+    private void SkillStatus(CommandArgs args,string command,bool vampireOnly)
     {
         var p=args.Player; var core=_core;
         if(!p.RealPlayer || !p.IsLoggedIn || p.Account==null || core?.Config is not { } rules || core.Profiles==null)
@@ -534,41 +547,92 @@ public sealed class OriginsPlugin : TerrariaPlugin
         { p.SendErrorMessage("Elige una raza primero."); return; }
         if(vampireOnly && race.Id!="vampiro")
         { p.SendErrorMessage("Frenesí es exclusivo del vampiro."); return; }
-        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var terms=RacialSkills.Terms(race,rules);
-        if(!use && args.Parameters.Count==0)
+        var token=view.Value.Session;
+        var life=HealthFor(token,_lifeEpoch.GetValueOrDefault(token,-1));
+        if(life==null) { p.SendErrorMessage("Sesión no disponible."); return; }
+        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds(), monotonic=Environment.TickCount64;
+        var status=life.Abilities.Inspect(monotonic);
+        string action=command=="frenesi"?"usar":command=="lista"?"lista":
+            command=="recurso"?"recurso":args.Parameters.FirstOrDefault()?.ToLowerInvariant()??"recurso";
+        if(command!="habilidad" && args.Parameters.Count!=0)
+        { p.SendErrorMessage("Usa /habilidad lista, info, usar, aprender o mejorar."); return; }
+        if(action=="recurso" && args.Parameters.Count==0)
         {
+            var innate=AbilityCatalog.All[race.Skill];
+            var terms=AbilityCatalog.Terms(profile.State,innate,rules);
             long ready=profile.State.Abilities.GetValueOrDefault(race.Skill,new Skill(1,0)).ReadyUtc;
             p.SendInfoMessage($"{race.SkillName} | {race.Resource} {RacialSkills.Resource(profile.State)}/100 | coste {terms.Cost} | espera {Math.Max(0,ready-now)}s | /habilidad usar");
             if(race.Id=="vampiro") BloodStatus(p,view.Value,rules);
+            p.SendInfoMessage("Consulta /habilidades o /habilidad lista.");
             return;
         }
-        if(!use || (vampireOnly && args.Parameters.Count!=0))
-        { p.SendErrorMessage("Uso: /recurso, /habilidad usar o /frenesi."); return; }
+        if(action=="lista" && args.Parameters.Count<2)
+        {
+            foreach(var item in AbilityCatalog.ForRace(race.Id))
+                DescribeSkill(p,profile.State,item,rules,now,status,monotonic);
+            return;
+        }
+        string code=command=="frenesi"|| (action=="usar"&&args.Parameters.Count==1)
+            ?race.Skill:args.Parameters.Count==2?Races.Normalize(args.Parameters[1]):"";
+        if(!AbilityCatalog.All.TryGetValue(code,out var spec)||spec.Race!=race.Id||
+            action is not ("info" or "usar" or "aprender" or "mejorar"))
+        { p.SendErrorMessage("Habilidad no disponible. Usa /habilidad lista, info <id>, usar <id>, aprender <id> o mejorar <id>."); return; }
+        if(action=="info")
+        { DescribeSkill(p,profile.State,spec,rules,now,status,monotonic); return; }
         if(view.Value.BloodDue) { p.SendErrorMessage("Guardando consumo de sangre. Intenta nuevamente."); return; }
-        if(!p.HasPermission("origins.skill") || !Main.ServerSideCharacter || p.TPlayer.hostile)
-        { p.SendErrorMessage("Habilidad requiere origins.skill, SSC y PvP desactivado."); return; }
+        if(!SkillAllowed(p))
+        { p.SendErrorMessage("Habilidad requiere origins.skill, SSC, vida y PvP desactivado."); return; }
         if((DateTime.UtcNow-p.LastThreat).TotalSeconds<5)
         { p.SendErrorMessage("TShock bloquea temporalmente habilidades."); return; }
-        var (change,reason)=RacialSkills.Activate(profile,rules,now,Living(p));
-        if(change==null) { p.SendErrorMessage(reason); return; }
-        Submit(p,view.Value.Session,change,(current,receipt)=>
+        if(action is "aprender" or "mejorar")
         {
-            if(!Living(current) || current.TPlayer.hostile || !current.HasPermission("origins.skill") || !Main.ServerSideCharacter)
+            if(status.Active!=null||status.Pending!=null)
+            { p.SendErrorMessage("Hay una habilidad activa o pendiente."); return; }
+            var (training,why)=AbilityCatalog.Train(profile,spec,Living(p),action=="aprender");
+            if(training==null) { p.SendErrorMessage(why); return; }
+            Submit(p,token,training,(current,receipt)=>
+                current.SendSuccessMessage($"Habilidad entrenada: {spec.Id} | rango {AbilityCatalog.Rank(receipt.Current.State,spec)} | puntos {receipt.Current.State.FreePoints}"),expectedEpoch:life.Epoch);
+            return;
+        }
+        var (change,reason)=AbilityCatalog.Activate(profile,spec,rules,now,Living(p));
+        if(change==null) { p.SendErrorMessage(reason); return; }
+        var termsUse=AbilityCatalog.Terms(profile.State,spec,rules);
+        if(!life.Abilities.TryBegin(spec.Id,monotonic))
+        { p.SendErrorMessage("Hay una habilidad activa o pendiente; no se acumulan."); return; }
+        Submit(p,token,change,(current,receipt)=>
+        {
+            if(!SkillAllowed(current) || (spec.Kind==AbilityKind.Transformacion&&_core?.Config?.Mode!="active"))
             { current.SendErrorMessage("Estado cambiado; gasto confirmado, efecto cancelado."); return; }
             if((DateTime.UtcNow-current.LastThreat).TotalSeconds<5)
             { current.SendErrorMessage("Gasto confirmado; efecto bloqueado temporalmente por TShock."); return; }
-            current.SetBuff(race.Buff,checked(terms.Duration*60));
-            if(rules.Mode=="active" && _core?.Config?.Mode=="active")
+            long start=Environment.TickCount64;
+            if(!life.Abilities.Complete(spec.Id,start,termsUse.Duration)) return;
+            current.SetBuff(spec.Buff,checked(termsUse.Duration*60));
+            if(spec.ExtraBuff>0&&spec.ExtraBuff!=spec.Buff)
+                current.SetBuff(spec.ExtraBuff,checked(termsUse.Duration*60));
+            if(spec.Kind==AbilityKind.Activa&&rules.Mode=="active" && _core?.Config?.Mode=="active")
             {
-                var life=HealthFor(view.Value.Session,_lifeEpoch.GetValueOrDefault(view.Value.Session,-1));
-                life?.Sync.Activate(Environment.TickCount64,terms.Duration);
+                life.Sync.Activate(start,termsUse.Duration);
                 int copy=RacialPassives.Adaptation(receipt.Current.State);
-                if(copy>0&&copy!=race.Buff) current.SetBuff(copy,Math.Min(10,terms.Duration)*60);
+                if(copy>0&&copy!=spec.Buff) current.SetBuff(copy,Math.Min(10,termsUse.Duration)*60);
             }
             Interlocked.Increment(ref _buffs);
-            current.SendSuccessMessage($"Habilidad enviada: {race.SkillName} | {race.Resource} {RacialSkills.Resource(receipt.Current.State)}/100");
-        });
+            current.SendSuccessMessage($"Habilidad enviada: {spec.Name} | {race.Resource} {RacialSkills.Resource(receipt.Current.State)}/100");
+        },()=>life.Abilities.Abandon(spec.Id),life.Epoch);
+    }
+
+    private static void DescribeSkill(TSPlayer p,Progress progress,AbilitySpec spec,Rules rules,long now,
+        (string? Active,string? Pending,long Until) status,long monotonic)
+    {
+        var terms=AbilityCatalog.Terms(progress,spec,rules);
+        int rank=AbilityCatalog.Rank(progress,spec);
+        var state=AbilityCatalog.State(progress,spec,rules,now,SkillAllowed(p),status.Active,status.Pending);
+        long ready=progress.Abilities.GetValueOrDefault(spec.Id).ReadyUtc;
+        string remaining=spec.Id==status.Active?$" | activa {(Math.Max(0,status.Until-monotonic)+999)/1000}s":"";
+        p.SendInfoMessage($"{spec.Id}: {spec.Name} | {spec.Kind} | rango {rank}/{spec.MaxRank} | {state}{remaining}");
+        p.SendInfoMessage($"Coste {terms.Cost} | duración {terms.Duration}s | cooldown {terms.Cooldown}s | espera {Math.Max(0,ready-now)}s | nivel {spec.LevelFor(1)} | stacks {spec.MaxStacks} | {spec.Trigger}");
+        if(rank<spec.MaxRank)
+            p.SendInfoMessage($"Siguiente rango: nivel {spec.LevelFor(rank+1)}, 1 punto | /habilidad {(rank==0?"aprender":"mejorar")} {spec.Id}");
     }
 
     private static void BloodStatus(TSPlayer p,ProfileView view,Rules rules)
@@ -640,7 +704,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.7.0-dev | {config?.Mode ?? "suspendido"} | fases 4–7 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.8.0-dev | {config?.Mode ?? "suspendido"} | fases 4–8 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
