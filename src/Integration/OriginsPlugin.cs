@@ -21,6 +21,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     public override string Description => "Perfiles individuales y persistencia de ORIGINS";
     private readonly RaceChoices _choices = new();
     private readonly EvolutionChoices _evolutions = new();
+    private readonly Dictionary<long,long> _pendingDrain=new();
     private readonly TwinLedger _twins=new();
     private readonly CombatLedger _combat = new();
     private readonly object _combatGate = new();
@@ -177,6 +178,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if (core?.Config == null || !_worldReady) return;
         while (_completed.TryDequeue(out var finish))
             try { finish(); } catch(Exception e) { core.Mark(Signal.Fault); Error("resultado racial",e); }
+        FlushDrain(core);
         HealthUpdate(core);
         if (!_pulse.Due(Environment.TickCount64)) return;
         _day = Main.dayTime;
@@ -378,6 +380,19 @@ public sealed class OriginsPlugin : TerrariaPlugin
         { sync.Fail(); Interlocked.Increment(ref _healUnknown); Error("envío HP",e); }
     }
 
+    // Retain confirmed credit when the profile writer refuses admission.
+    private void FlushDrain(Runtime core)
+    {
+        foreach(var pair in _tokens)
+        {
+            if(!_pendingDrain.TryGetValue(pair.Value.AccountId,out long total)||total<=0) continue;
+            int amount=(int)Math.Min(total,int.MaxValue);
+            if(core.Profiles?.QueueChange(pair.Key,pair.Value,current=>EvolutionEngine.CreditVampireDrain(current,amount))!=true) continue;
+            if(total==amount) _pendingDrain.Remove(pair.Value.AccountId);
+            else _pendingDrain[pair.Value.AccountId]=total-amount;
+        }
+    }
+
     private void HealthUpdate(Runtime core)
     {
         var rules=core.Config;
@@ -426,7 +441,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     if(life.PendingVampireDrain)
                     {
                         life.PendingVampireDrain=false;
-                        core.Profiles?.QueueChange(pair.Key,token,current=>EvolutionEngine.CreditVampireDrain(current,pending.Amount));
+                        long old=_pendingDrain.GetValueOrDefault(token.AccountId);
+                        _pendingDrain[token.AccountId]=old>long.MaxValue-pending.Amount?long.MaxValue:old+pending.Amount;
                     }
                 }
                 else if(result==Outcome.Unknown) Interlocked.Increment(ref _healUnknown);
