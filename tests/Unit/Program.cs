@@ -73,6 +73,18 @@ Test("Calendario lunar conserva noches tras reinicio", () =>
     }
     finally { if(Directory.Exists(folder)) Directory.Delete(folder,true); }
 });
+Test("Defensa lunar y resistencia: límites y daño efectivo", () =>
+{
+    var normal=LunarHeritage.Calculate(0,LunarEvent.None);
+    var crimson=LunarHeritage.Calculate(0,LunarEvent.CrimsonConvergence);
+    Assert(LunarHeritage.Defense(100,normal)==100);
+    Assert(LunarHeritage.Defense(100,crimson)==125);
+    Assert(LunarHeritage.Resist(100,crimson)==80);
+    Assert(LunarHeritage.Resist(1,crimson)==1);
+    Assert(LunarHeritage.Resist(0,crimson)==0);
+    Assert(LunarHeritage.Resist(100,crimson with { Resistance=100 })==60);
+    Assert(LunarHeritage.Defense(100,LunarHeritage.Calculate(100,LunarEvent.None))==105);
+});
 Test("Herencia lunar: antigüedad, resonancia y calendario", () =>
 {
     Assert(LunarHeritage.EffectiveAge(0)==0);
