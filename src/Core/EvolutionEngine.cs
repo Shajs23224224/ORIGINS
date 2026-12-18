@@ -80,36 +80,6 @@ internal static class EvolutionEngine
      (65,"Supremo"),(80,"Legendario"),(90,"Semidiós"),(100,"Divino")];
     public static readonly EvolutionMission[] Missions=
     [new("caceria","Cacería racial",1,25,100),new("elite","Desafío de élites",2,10,500),new("conquista","Conquista de jefes",4,3,1000)];
-    // Additional verified milestones reuse the persisted counters; no client claims.
-    public static bool MeetsWorldRequirement(EvolutionBranch branch,bool hardmode,bool moonLordDefeated)
-        => branch.Secret ? moonLordDefeated : branch.Focus!=EvolutionFocus.Conquest || hardmode;
-
-    // Possession requirements, not consumption. Only the server inventory adapter supplies counts.
-    public static (int Item,int Count) InventoryRequirement(EvolutionBranch branch)
-    {
-        int item=branch.Race switch
-        {
-            "humano"=>ItemID.GoldBar,
-            "vampiro"=>ItemID.Lens,
-            "demonio"=>ItemID.HellstoneBar,
-            "angel"=>ItemID.Feather,
-            "elfo"=>ItemID.JungleSpores,
-            "no_muerto"=>ItemID.Bone,
-            "licantropo"=>ItemID.FallenStar,
-            "draconido"=>ItemID.Obsidian,
-            "enano"=>ItemID.IronBar,
-            "slime"=>ItemID.Gel,
-            _=>0
-        };
-        return (item,branch.Secret?50:10);
-    }
-    public static bool MeetsInventoryRequirement(EvolutionBranch branch,IEnumerable<(int Item,int Count)> inventory)
-    {
-        var required=InventoryRequirement(branch);
-        return required.Item>0 && inventory.Where(x=>x.Item==required.Item&&x.Count>0)
-            .Sum(x=>(long)x.Count)>=required.Count;
-    }
-
     public static string Rank(int level)=>Ranks.LastOrDefault(x=>x.Level<=Math.Clamp(level,1,100)).Name??"Despertar";
 
     private static readonly (string Race,string Hunt,string Conquest,string Secret)[] Names=
