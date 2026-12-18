@@ -57,7 +57,7 @@ internal sealed record Rules(int Version, string Mode, string Race, Blood Blood,
 
     private void Validate()
     {
-        Require(Version == 1 && Mode == "observe" && Race == "vampiro", "version, mode o race");
+        Require(Version == 1 && (Mode is "observe" or "active") && Race == "vampiro", "version, mode o race");
         Require(Blood.Capacity == 100 && Blood.DecayOnlineSeconds == 60,
                 "el esquema actual admite capacidad 100 y minutos de 60 segundos");
         Require(Blood.Initial is >= 0 and <= 100 && Blood.NormalKill is >= 0 and <= 100 &&

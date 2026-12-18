@@ -50,8 +50,7 @@ internal static class RacialSkills
         long xp=state.Xp>long.MaxValue-(boss?100:5)?long.MaxValue:state.Xp+(boss?100:5);
         int level=Math.Max(state.Level,(int)Math.Min(100,1+xp/1000));
         next=next with { Xp=xp,Level=level,FreePoints=(int)Math.Min(1000000,(long)state.FreePoints+level-state.Level) };
-        if(state.Race=="vampiro")
-            next=next with { Stage=rules.Stages.Last(s=>s.Xp<=xp).Id };
+        next=next with { Stage=RacialPassives.Stage(next,rules) };
         if(state.Race=="slime")
         {
             string key="abs_"+npcType;

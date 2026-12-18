@@ -1,0 +1,70 @@
+using Origins.Application;
+
+namespace Origins.Core;
+
+// Balance inicial explícito y acotado. Solo daño efectivo confirmado, nunca
+// daño declarado por el cliente. La curación comparte un único cupo por vida.
+internal static class RacialPassives
+{
+    public static string Stage(Progress p,Rules rules)
+    {
+        if(p.Race=="vampiro") return rules.Stages.Last(s=>s.Xp<=p.Xp).Id;
+        return p.Xp>=15000?"maestro":p.Xp>=5000?"despertado":p.Xp>=1000?"evolucionado":"inicial";
+    }
+    public static int Rate(Progress p,Rules rules,int hp,int max,bool day,bool active)
+    {
+        if(max<=0||hp<=0||hp>=max||RacialSkills.Resource(p)<=0) return 0;
+        var critical=100L*hp<=25L*max;
+        int rate=p.Race switch
+        {
+            "vampiro" => 100L*hp<=(long)max*rules.Drain.CriticalAtOrBelowPercent
+                ?rules.Drain.CriticalBps:rules.Stages.Last(s=>s.Xp<=p.Xp).BaseBps??rules.Drain.BaseBps,
+            "humano" when critical =>200,
+            "demonio" when active =>300,
+            "licántropo" or "licantropo" when !day =>200,
+            "draconido" when active =>200,
+            "slime" =>Math.Min(400,100+20*p.Attributes.Keys.Count(k=>k.StartsWith("abs_",StringComparison.Ordinal))),
+            _=>0
+        };
+        if(p.Race=="vampiro"&&active) rate+=rules.Frenzy.BonusBps;
+        return Math.Clamp(rate,0,10000);
+    }
+    public static int KillHeal(Progress p,bool boss,bool day,int hp,int max)
+    {
+        if(RacialSkills.Resource(p)<=0||hp<=0||hp>=max) return 0;
+        return p.Race switch
+        {
+            "demonio"=>boss?5:2,
+            "draconido"=>boss?5:2,
+            "enano" when 2L*hp<=max=>boss?4:2,
+            "no_muerto" when !day=>boss?4:1,
+            _=>0
+        };
+    }
+    public static (int Hp,int Seconds) Recovery(Progress p,Rules rules,bool day,bool forest,bool active)
+    {
+        if(RacialSkills.Resource(p)<=0) return default;
+        return p.Race switch
+        {
+            "vampiro" when !day=>(rules.Night.Heal,rules.Night.PeriodSeconds),
+            "angel" when day=>(active?2:1,5),
+            "elfo" when forest=>(active?2:1,6),
+            "no_muerto" when !day=>(active?2:1,6),
+            "enano" when active=>(1,8),
+            _=>default
+        };
+    }
+    // Copia de una adaptación nativa de una especie registrada; no copia arbitraria
+    // de AI, daño, tamaño o immunidades internas de Terraria.
+    public static int Adaptation(Progress p)
+    {
+        if(p.Race!="slime") return 0;
+        var candidate=new (int Npc,int Buff)[] { (1,Terraria.ID.BuffID.Regeneration),
+            (3,Terraria.ID.BuffID.Endurance),(49,Terraria.ID.BuffID.Swiftness),
+            (62,Terraria.ID.BuffID.ObsidianSkin) }
+            .Where(x=>p.Attributes.GetValueOrDefault("abs_"+x.Npc,0)>=3)
+            .OrderByDescending(x=>p.Attributes.GetValueOrDefault("abs_"+x.Npc,0)).ThenBy(x=>x.Npc)
+            .FirstOrDefault();
+        return candidate.Buff;
+    }
+}

@@ -13,7 +13,7 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
     public override string Name=>"OriginsCombatLab";
     public override string Author=>"ORIGINS tests";
     public override Version Version=>new(1,0);
-    private readonly ConcurrentQueue<(string First,string Last,bool Statue)> _requests=new();
+    private readonly ConcurrentQueue<(string First,string Last,string Mode)> _requests=new();
     private Command? _command;
     public override void Initialize()
     {
@@ -24,7 +24,7 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
     private void Handle(CommandArgs args)
     {
         if(args.Player.RealPlayer || args.Parameters.Count!=3) return;
-        _requests.Enqueue((args.Parameters[0],args.Parameters[1],args.Parameters[2]=="statue"));
+        _requests.Enqueue((args.Parameters[0],args.Parameters[1],args.Parameters[2]));
     }
     private void Update(EventArgs args)
     {
@@ -34,19 +34,26 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
             var first=TShock.Players.FirstOrDefault(p=>p is { IsLoggedIn:true,Active:true } && p.Name==request.First);
             var last=TShock.Players.FirstOrDefault(p=>p is { IsLoggedIn:true,Active:true } && p.Name==request.Last);
             if(first==null || last==null) throw new InvalidOperationException("Jugadores de laboratorio ausentes.");
+            if(request.Mode=="hp")
+            {
+                Main.dayTime=true;
+                Console.WriteLine($"[OriginsCombatLab] HP {last.Name} {last.TPlayer.statLife}/{last.TPlayer.statLifeMax}");
+                return;
+            }
             int x=Math.Clamp((int)last.TPlayer.position.X+40,32,Main.maxTilesX*16-32);
             int y=Math.Clamp((int)last.TPlayer.position.Y,32,Main.maxTilesY*16-32);
             int id=NPC.NewNPC(new EntitySource_DebugCommand(),x,y,1);
             if(id<0||id>=Main.maxNPCs) throw new InvalidOperationException("No se creó el NPC.");
             var npc=Main.npc[id];
-            npc.SpawnedFromStatue=request.Statue;
+            npc.SpawnedFromStatue=request.Mode=="statue";
+            if(request.Mode=="health") { Main.dayTime=true; npc.life=npc.lifeMax=200; }
             int before=npc.life;
             npc.StrikeNPC(5,0,1,false,false,0,first.TPlayer);
             int middle=npc.life;
             if(!npc.active||middle>=before||middle<=0) throw new InvalidOperationException("Primer golpe no válido.");
             npc.StrikeNPC(middle+100,0,1,false,false,0,last.TPlayer);
             if(npc.life>0 && npc.active) throw new InvalidOperationException("El segundo golpe no mató.");
-            Console.WriteLine($"[OriginsCombatLab] caso {(request.Statue?"statue":"normal")} HP {before}/{middle}/{npc.life} finalizado");
+            Console.WriteLine($"[OriginsCombatLab] caso {request.Mode} HP {before}/{middle}/{npc.life} finalizado");
         }
         catch(Exception e) { Console.WriteLine("[OriginsCombatLab] FALLO "+e); }
     }

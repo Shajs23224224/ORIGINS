@@ -62,3 +62,8 @@ La salida queda en `src/bin/Release/net9.0/Origins.dll`. Las pruebas de integrac
 Desarrollo de fases 4–6: consulta [alcance, razas, comandos y límites](docs/FASES-4-5-6.md).
 La rama de desarrollo requiere comprobación en GitHub Actions antes de instalar
 un binario; no uses archivos históricos como sustitutos de una compilación nueva.
+
+## Ampliación 0.6.1-dev (fase 6)
+Consulta [contrato de curación y sincronización](docs/FASE-6-SINCRONIZACION.md).
+El modo experimental `active` se habilita explícitamente con el JSON y
+`origins recargar`. El modo inicial sigue siendo `observe`.

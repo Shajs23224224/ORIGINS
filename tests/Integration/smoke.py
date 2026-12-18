@@ -16,6 +16,7 @@ class Client:
         self.s.settimeout(8)
         self.inp=self.s.makefile('rb')
         self.buff_packets=0
+        self.heal_packets=0
     def close(self):
         self.inp.close()
         self.s.close()
@@ -27,6 +28,7 @@ class Client:
         size,t=struct.unpack('<HB',h)
         data=self.inp.read(size-3)
         if t==55: self.buff_packets+=1
+        if t==66: self.heal_packets+=1
         if t==2:raise RuntimeError('El servidor de laboratorio rechazó la conexión')
         return t,data
     def waitpacket(self,n):
@@ -38,6 +40,7 @@ class Client:
     def enter(self,name,identity):
         self.send(1,txt('Terraria326'))
         slot=self.waitpacket(3)[0]
+        self.slot=slot
         self.send(4,struct.pack('<BBBfB',slot,0,0,0,1)+txt(name)+bytes(4)+bytes([165]*21)+bytes(3))
         self.send(68,txt(identity))
         self.send(16,struct.pack('<Bhh',slot,100,100))
@@ -124,7 +127,7 @@ def run(lab, number, clients):
                 time.sleep(.4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.6.0.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.6.1.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -181,13 +184,13 @@ def smoke(lab):
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.6.0-dev .*observe")
+        cmd("estado","ORIGINS 0.6.1-dev .*observe")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v3" in before, "SSC activo y esquema 3")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.6.0-dev")
+            one.until("ORIGINS 0.6.1-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -224,7 +227,7 @@ def smoke(lab):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.6.0-dev")
+                    one.until("ORIGINS 0.6.1-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -243,7 +246,7 @@ def smoke(lab):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.6.0-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.6.1-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -349,6 +352,42 @@ def smoke(lab):
                 time.sleep(.5)
                 check(sql("select xp from profile where account_id=?",(last_lab,))==[(before+5,)],
                       "enemigo de estatua excluido de la recompensa")
+            # Activación deliberada del puente HP: no habilitarlo por defecto.
+            active=json.loads(config.read_text())
+            active["mode"]="active"
+            config.write_text(json.dumps(active))
+            cmd("recargar","configuración validada y aplicada en active")
+            with connect("OrigenRaza1") as vamp:
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,20,100))
+                time.sleep(.3)
+                cmd("!originslab OriginsCuatro OrigenRaza1 hp","HP OrigenRaza1 20/100")
+                cmd("!originslab OriginsCuatro OrigenRaza1 health",r"caso health HP .*finalizado")
+                data=vamp.waitpacket(66)
+                slot,amount=struct.unpack("<Bh",data[:3])
+                check(slot==vamp.slot and 0<amount<=10,"curación nativa de vampiro limitada, recibida por cliente de protocolo")
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,20+amount,100))
+                time.sleep(.3)
+                cmd("!originslab OriginsCuatro OrigenRaza1 hp",f"HP OrigenRaza1 {20+amount}/100")
+                cmd("diagnostico",f"Curación enviada 1 .*sincronizadas 1 .*HP {amount} .*inciertas 0")
+                check(True,"TShock acepta HP posterior y el puente confirma una sola solicitud")
+                cmd("!originslab OriginsCuatro OrigenRaza1 health",r"caso health HP .*finalizado")
+                data=vamp.waitpacket(66)
+                check(data[0]==vamp.slot,"segundo envío independiente")
+                # No responder: el puente debe caducar sin reintento.
+                time.sleep(2.8)
+                cmd("diagnostico",r"Curación enviada 2 .*sincronizadas 1 .*inciertas 1")
+                cmd("!originslab OriginsCuatro OrigenRaza1 health",r"caso health HP .*finalizado")
+                time.sleep(.3)
+                cmd("diagnostico",r"Curación enviada 2 .*sincronizadas 1 .*inciertas 1")
+                check(True,"falta de confirmación bloquea la vida y no reenvía curación")
+            with connect("OrigenRaza1") as vamp:
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,100,100))
+                time.sleep(.3)
+                cmd("!originslab OriginsCuatro OrigenRaza1 hp","HP OrigenRaza1 100/100")
+                cmd("!originslab OriginsCuatro OrigenRaza1 health",r"caso health HP .*finalizado")
+                time.sleep(.3)
+                cmd("diagnostico",r"Curación enviada 2 .*sincronizadas 1 .*inciertas 1")
+                check(True,"vida completa: sin curación adicional tras reconexión")
     check(sql("select count(*) from profile where race!='sin_elegir'")==[(12,)],"diez nuevas razas, cuenta auxiliar y perfil histórico")
     check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[],"integridad tras las fases 4 y 6")
 

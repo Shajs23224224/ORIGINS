@@ -46,6 +46,20 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int,Session> _tokens=new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,long> _lifeEpoch=new();
     private long _epoch;
+    private sealed class HealthLife(long epoch)
+    {
+        public readonly long Epoch=epoch;
+        public readonly HealthSync Sync=new();
+        public long SeenReport;
+    }
+    private readonly record struct HpReport(long Epoch,int Hp,int Max,long At,long Serial);
+    private readonly record struct HealHit(int Slot,Session Token,long Epoch,int Damage,bool Kill,bool Boss);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,HealthLife> _health=new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,HpReport> _hpReports=new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<HealHit> _healHits=new();
+    private int _healQueued;
+    private long _healthSequence,_reportSequence,_healSent,_healConfirmed,_healUnknown,_healRejected,_hpConfirmed;
+
     private long _validHits,_validKills,_buffs,_rewardRejected;
     private const string Permission = "origins.admin";
     private readonly Pulse _pulse = new(1000);
@@ -104,6 +118,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                            () => GetDataHandlers.KillMe.UnRegister(Death));
                 hooks.Bind(() => GetDataHandlers.PlayerSpawn.Register(Spawn, HandlerPriority.Lowest),
                            () => GetDataHandlers.PlayerSpawn.UnRegister(Spawn));
+                hooks.Bind(() => GetDataHandlers.PlayerHP.Register(ReportedHp, HandlerPriority.Lowest),
+                           () => GetDataHandlers.PlayerHP.UnRegister(ReportedHp));
                 _subscriptions = hooks;
                 try
                 {
@@ -155,6 +171,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if (core?.Config == null || !_worldReady) return;
         while (_completed.TryDequeue(out var finish))
             try { finish(); } catch(Exception e) { core.Mark(Signal.Fault); Error("resultado racial",e); }
+        HealthUpdate(core);
         if (!_pulse.Due(Environment.TickCount64)) return;
         _day = Main.dayTime;
         _ssc = Main.ServerSideCharacter;
@@ -184,7 +201,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(token is { } t)
         {
             if(_tokens.TryGetValue(player.Index,out var old) && old!=t)
-            { _choices.Cancel(old); _lifeEpoch.TryRemove(old,out _); }
+            { _choices.Cancel(old); _lifeEpoch.TryRemove(old,out _); ClearHealth(old); }
             _tokens[player.Index]=t;
             _lifeEpoch.TryAdd(t,Interlocked.Increment(ref _epoch));
         }
@@ -192,7 +209,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private void InvalidateLife(int slot)
     {
         if(_tokens.TryGetValue(slot,out var token))
-        { _choices.Cancel(token); _lifeEpoch[token]=Interlocked.Increment(ref _epoch); }
+        { _choices.Cancel(token); _lifeEpoch[token]=Interlocked.Increment(ref _epoch); ClearHealth(token); }
     }
 
     private void Logout(PlayerLogoutEventArgs e) => ExitSlot(e.Player.Index, Signal.Logout);
@@ -202,7 +219,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     {
         var core = _core;
         if (core == null) return;
-        if(_tokens.TryRemove(slot,out var token)) { _choices.Cancel(token); _lifeEpoch.TryRemove(token,out _); }
+        if(_tokens.TryRemove(slot,out var token)) { _choices.Cancel(token); _lifeEpoch.TryRemove(token,out _); ClearHealth(token); }
         core.Profiles?.Close(slot);
         if (core.Config != null) core.Mark(reason);
     }
@@ -277,10 +294,136 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var hit=_combat.Accept(evidence,type,scope.Killed,boss);
         if(hit is not { } applied) return;
         Interlocked.Increment(ref _validHits);
+        if(rules.Mode=="active" && player.HasPermission("origins.skill"))
+        {
+            if(Interlocked.Increment(ref _healQueued)<=512)
+                _healHits.Enqueue(new(player.Index,view.Value.Session,_lifeEpoch.GetValueOrDefault(view.Value.Session,-1),applied.Damage,applied.Kill,boss));
+            else { Interlocked.Decrement(ref _healQueued); Interlocked.Increment(ref _healRejected); }
+        }
         if(!applied.Kill) return;
         Interlocked.Increment(ref _validKills);
         if(core.Profiles?.QueueChange(player.Index,view.Value.Session,current=>RacialSkills.Reward(current,rules,type,boss))!=true)
             Interlocked.Increment(ref _rewardRejected);
+    }
+
+    private void ClearHealth(Session token)
+    {
+        if(_health.TryRemove(token,out var old)&&old.Sync.Pending!=null) Interlocked.Increment(ref _healUnknown);
+        _hpReports.TryRemove(token,out _);
+    }
+
+    // El evento es anterior al procesamiento de TShock: no cuenta como confirmación
+    // hasta que el valor coincida con el estado que el servidor finalmente aceptó.
+    private void ReportedHp(object? sender, GetDataHandlers.PlayerHPEventArgs args)
+    {
+        var p=args.Player;
+        if(args.Handled||p==null||!p.IsLoggedIn||p.Account==null||args.PlayerId!=p.Index||
+            p.IgnoreSSCPackets||args.Current<=0||args.Max<=0||args.Current>args.Max||
+            !_tokens.TryGetValue(p.Index,out var token)||token.AccountId!=p.Account.ID||
+            !_lifeEpoch.TryGetValue(token,out long epoch)) return;
+        _hpReports[token]=new(epoch,args.Current,args.Max,Environment.TickCount64,Interlocked.Increment(ref _reportSequence));
+    }
+
+    private static bool CanHeal(TSPlayer p) => p is { IsLoggedIn:true,RealPlayer:true,Active:true } &&
+        p.Account!=null&&Living(p)&&Main.ServerSideCharacter&&!p.TPlayer.hostile&&
+        !p.IgnoreSSCPackets&&!p.IsBeingDisabled()&&p.HasPermission("origins.skill")&&
+        (DateTime.UtcNow-p.LastThreat).TotalSeconds>=5 &&
+        p.TPlayer.statLife>0&&p.TPlayer.statLife<=p.TPlayer.statLifeMax&&p.TPlayer.statLifeMax<=short.MaxValue;
+
+    private HealthLife? HealthFor(Session token,long epoch)
+    {
+        if(epoch<0||_lifeEpoch.GetValueOrDefault(token,-1)!=epoch) return null;
+        var life=_health.GetOrAdd(token,_=>new(epoch));
+        return life.Epoch==epoch?life:null;
+    }
+
+    private void SendHeal(TSPlayer p,HealthLife life,HealthSync.Request? request)
+    {
+        if(request is not { } r) return;
+        var sync=life.Sync;
+        if(!CanHeal(p)||p.TPlayer.statLife!=r.Before||p.TPlayer.statLifeMax!=r.Max)
+        { sync.Fail(); Interlocked.Increment(ref _healRejected); return; }
+        try
+        {
+            // Terraria aplica PlayerHealOther al cliente; no escribir statLife a la
+            // fuerza, ni enviar un segundo paquete que pueda duplicar el efecto.
+            life.SeenReport=Interlocked.Read(ref _reportSequence);
+            p.Heal(r.Amount);
+            Interlocked.Increment(ref _healSent);
+        }
+        catch(Exception e)
+        { sync.Fail(); Interlocked.Increment(ref _healUnknown); Error("envío HP",e); }
+    }
+
+    private void HealthUpdate(Runtime core)
+    {
+        var rules=core.Config;
+        if(rules?.Mode!="active")
+        {
+            while(_healHits.TryDequeue(out _)) Interlocked.Decrement(ref _healQueued);
+            // Conservar la cuarentena de solicitudes pendientes; cambiar de modo
+            // no debe permitir otro envío incierto dentro de la misma vida.
+            foreach(var entry in _health.Values)
+                if(entry.Sync.Pending!=null) { entry.Sync.Fail(); Interlocked.Increment(ref _healUnknown); }
+            return;
+        }
+        long now=Environment.TickCount64;
+        // Primero confirmar o caducar envíos anteriores; nunca confirmar solo por
+        // haber enviado un paquete. Un resultado ambiguo bloquea esta vida.
+        foreach(var pair in _tokens)
+        {
+            if(Host.Players[pair.Key] is not { } p||p.Account==null||p.Account.ID!=pair.Value.AccountId) continue;
+            var token=pair.Value;
+            if(!_lifeEpoch.TryGetValue(token,out long epoch)) continue;
+            if(!CanHeal(p))
+            {
+                if(_health.TryGetValue(token,out var unusable)&&unusable.Sync.Pending!=null)
+                { unusable.Sync.Fail(); Interlocked.Increment(ref _healUnknown); }
+                continue;
+            }
+            var life=HealthFor(token,epoch);
+            if(life==null) continue;
+            var sync=life.Sync;
+            if(sync.Pending is { } pending&&_hpReports.TryGetValue(token,out var report)&&
+                report.Epoch==epoch&&report.Serial>life.SeenReport&&report.At>=pending.At&&
+                p.TPlayer.statLife==report.Hp&&p.TPlayer.statLifeMax==report.Max)
+            {
+                life.SeenReport=report.Serial;
+                var result=sync.Observe(report.Hp,report.Max,report.At);
+                if(result==Outcome.Confirmed) { Interlocked.Increment(ref _healConfirmed); Interlocked.Add(ref _hpConfirmed,pending.Amount); }
+                else if(result==Outcome.Unknown) Interlocked.Increment(ref _healUnknown);
+            }
+            if(sync.Expire(now)) Interlocked.Increment(ref _healUnknown);
+        }
+        // Procesar impactos del motor antes de regeneración periódica. Máximo 128
+        // por actualización para no bloquear el hilo del juego.
+        for(int i=0;i<128&&_healHits.TryDequeue(out var hit);i++)
+        {
+            Interlocked.Decrement(ref _healQueued);
+            if(Host.Players[hit.Slot] is not { } p||!CanHeal(p)||
+               core.Profiles?.Inspect(hit.Slot,Identity(p)) is not { Error:false,Saved:{ } profile } view||
+               view.Session!=hit.Token||HealthFor(hit.Token,hit.Epoch) is not { } life) continue;
+            var sync=life.Sync;
+            int hp=p.TPlayer.statLife,max=p.TPlayer.statLifeMax;
+            int rate=RacialPassives.Rate(profile.State,rules,hp,max,Main.dayTime,sync.Active(now));
+            int fixedHp=hit.Kill?RacialPassives.KillHeal(profile.State,hit.Boss,Main.dayTime,hp,max):0;
+            var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,rules.Drain.CapRollingSecond,now);
+            if(request==null&&fixedHp>0)
+                request=sync.Fixed(Interlocked.Increment(ref _healthSequence),fixedHp,hp,max,rules.Drain.CapRollingSecond,now);
+            SendHeal(p,life,request);
+        }
+        foreach(var pair in _tokens)
+        {
+            if(Host.Players[pair.Key] is not { } p||!CanHeal(p)||
+                core.Profiles?.Inspect(pair.Key,Identity(p)) is not { Error:false,Saved:{ } profile } view||
+                view.Session!=pair.Value||HealthFor(pair.Value,_lifeEpoch.GetValueOrDefault(pair.Value,-1)) is not { } life) continue;
+            var sync=life.Sync;
+            // Jungle es una zona nativa; no se inventa un bioma del cliente.
+            var terms=RacialPassives.Recovery(profile.State,rules,Main.dayTime,p.TPlayer.ZoneJungle,sync.Active(now));
+            if(sync.Pulse(now,Math.Max(1,terms.Seconds),terms.Hp>0))
+                SendHeal(p,life,sync.Fixed(Interlocked.Increment(ref _healthSequence),terms.Hp,
+                    p.TPlayer.statLife,p.TPlayer.statLifeMax,rules.Drain.CapRollingSecond,now));
+        }
     }
 
     // Nunca ejecutar operaciones de Terraria desde el escritor SQLite.
@@ -391,6 +534,13 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if((DateTime.UtcNow-current.LastThreat).TotalSeconds<5)
             { current.SendErrorMessage("Gasto confirmado; efecto bloqueado temporalmente por TShock."); return; }
             current.SetBuff(race.Buff,checked(terms.Duration*60));
+            if(rules.Mode=="active")
+            {
+                var life=HealthFor(view.Value.Session,_lifeEpoch.GetValueOrDefault(view.Value.Session,-1));
+                life?.Sync.Activate(Environment.TickCount64,terms.Duration);
+                int copy=RacialPassives.Adaptation(receipt.Current.State);
+                if(copy>0&&copy!=race.Buff) current.SetBuff(copy,Math.Min(10,terms.Duration)*60);
+            }
             Interlocked.Increment(ref _buffs);
             current.SendSuccessMessage($"Habilidad enviada: {race.SkillName} | {race.Resource} {RacialSkills.Resource(receipt.Current.State)}/100");
         });
@@ -455,7 +605,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.6.0-dev | {(config != null ? "observe" : "suspendido")} | fases 4–6 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.6.1-dev | {config?.Mode ?? "suspendido"} | fases 4–6 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
@@ -477,6 +627,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     p.SendInfoMessage($"Sesiones {core.Profiles?.Count ?? 0} | entradas {core.Read(Signal.Login)} | logout {core.Read(Signal.Logout)} | salidas {core.Read(Signal.Leave)} | pulsos {core.Read(Signal.Pulse)}");
                     p.SendInfoMessage($"Señales | apariciones {core.Read(Signal.Spawn)} | muertes {core.Read(Signal.Death)} | golpes {core.Read(Signal.Strike)} | bajas NPC {core.Read(Signal.NpcKilled)} | errores {core.Read(Signal.Fault)}");
                     p.SendInfoMessage($"Combate validado {Interlocked.Read(ref _validHits)} | bajas verificadas {Interlocked.Read(ref _validKills)} | habilidades enviadas {Interlocked.Read(ref _buffs)} | cola rechazada {Interlocked.Read(ref _rewardRejected)}");
+                    p.SendInfoMessage($"Curación enviada {Interlocked.Read(ref _healSent)} | sincronizadas {Interlocked.Read(ref _healConfirmed)} | HP {Interlocked.Read(ref _hpConfirmed)} | inciertas {Interlocked.Read(ref _healUnknown)} | rechazadas {Interlocked.Read(ref _healRejected)}");
                     if (core.Profiles is { } profiles)
                         p.SendInfoMessage($"Perfiles cargados {profiles.Loaded} | guardados {profiles.Saves} | cola {profiles.Waiting} | fallos de datos {profiles.Failures}");
                     break;
@@ -486,7 +637,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     break;
                 case "recargar":
                     core.Load(false);
-                    p.SendSuccessMessage("ORIGINS | configuración validada y aplicada en observe.");
+                    p.SendSuccessMessage("ORIGINS | configuración validada y aplicada en "+core.Config?.Mode+".");
                     break;
                 case "prueba" when config != null:
                     var sample = Simulation.Preview(config, 100, 500, 250, 400, 50, false, 0);
@@ -520,7 +671,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 _subscriptions?.Dispose();
                 _subscriptions = null;
                 core?.Dispose();
-                _choices.Clear(); _tokens.Clear(); _lifeEpoch.Clear();
+                _choices.Clear(); _tokens.Clear(); _lifeEpoch.Clear(); _health.Clear(); _hpReports.Clear();
+                while(_healHits.TryDequeue(out _)) {}
                 while(_completed.TryDequeue(out _)) {}
                 _worldReady = false;
                 if (core != null) Info("Cierre completado. Eventos y comando retirados.");

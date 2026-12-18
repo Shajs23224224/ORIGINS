@@ -1,0 +1,73 @@
+using Origins.Application;
+
+namespace Origins.Domain;
+
+// Un único envío pendiente por vida. La confirmación es evidencia de sincronización,
+// no una garantía causal ni una firma del cliente. Nunca reintentar un envío incierto.
+internal sealed class HealthSync
+{
+    internal const int TimeoutMs=2500;
+    private readonly Queue<(long At,int Hp)> _budget=[];
+    private int _carry,_used;
+    private long _lastSequence,_nextPulse;
+    internal readonly record struct Request(long Id,int Before,int Max,int Amount,long At);
+    public Request? Pending { get; private set; }
+    public bool Blocked { get; private set; }
+    public int Carry => _carry;
+    public long ActiveUntil { get; private set; }
+    public void Activate(long now,int seconds) => ActiveUntil=checked(now+1000L*seconds);
+    public bool Active(long now) => now<ActiveUntil;
+    public bool Pulse(long now,int seconds,bool eligible)
+    {
+        if(!eligible) { _nextPulse=0; return false; }
+        if(_nextPulse==0) { _nextPulse=now+1000L*seconds; return false; }
+        if(now<_nextPulse) return false;
+        _nextPulse=now+1000L*seconds; return true;
+    }
+    public int Available(long now,int cap)
+    {
+        while(_budget.TryPeek(out var entry)&&now-entry.At>=1000)
+        { _budget.Dequeue(); _used-=entry.Hp; }
+        return Math.Max(0,cap-_used);
+    }
+    public Request? Hit(long sequence,int damage,int rate,int hp,int max,int cap,long now)
+    {
+        if(sequence<=_lastSequence) return null;
+        _lastSequence=sequence;
+        if(Blocked||Pending!=null||hp<=0||max<=0||hp>=max||rate<=0)
+        { _carry=0; return null; }
+        var result=Drain.Calculate(damage,rate,_carry,max-hp,Available(now,cap));
+        _carry=result.Carry;
+        return Reserve(sequence,result.RequestedHp,hp,max,cap,now);
+    }
+    public Request? Fixed(long id,int amount,int hp,int max,int cap,long now)
+    {
+        if(id<=_lastSequence) return null;
+        _lastSequence=id;
+        return Reserve(id,amount,hp,max,cap,now);
+    }
+    private Request? Reserve(long id,int amount,int hp,int max,int cap,long now)
+    {
+        if(Blocked||Pending!=null||hp<=0||max<=0||hp>=max||amount<=0) return null;
+        int n=Math.Min(amount,Math.Min(max-hp,Available(now,cap)));
+        if(n<=0) return null;
+        _budget.Enqueue((now,n)); _used+=n;
+        return Pending=new Request(id,hp,max,n,now);
+    }
+    public Outcome Observe(int hp,int max,long now)
+    {
+        if(Pending is not { } p) return Outcome.Rejected;
+        if(now<p.At) return Outcome.Submitted;
+        if(now-p.At>=TimeoutMs||max!=p.Max||hp<=0)
+        { Fail(); return Outcome.Unknown; }
+        if(hp==p.Before+p.Amount) { Pending=null; return Outcome.Confirmed; }
+        if(hp==p.Before) return Outcome.Submitted; // informe previo en tránsito
+        Fail(); return Outcome.Unknown; // daño o curación ajena: no atribuir
+    }
+    public bool Expire(long now)
+    {
+        if(Pending is not { } p||now-p.At<TimeoutMs) return false;
+        Fail(); return true;
+    }
+    public void Fail() { Pending=null; Blocked=true; _carry=0; }
+}

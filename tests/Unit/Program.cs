@@ -587,6 +587,82 @@ Test("Cola racial: 20 bajas consecutivas sin revisión obsoleta", () =>
     engine.Close(7);
     Assert(!engine.QueueChange(7,token,current=>RacialSkills.Reward(current,rules,1,false)));
 });
+Test("Fase 6 habilitación activa requiere opción explícita", () =>
+{
+    var node=JsonNode.Parse(json)!; node["mode"]="active";
+    Assert(Rules.Parse(node.ToJsonString()).Mode=="active" && rules.Mode=="observe");
+});
+Test("Curación: cinco impactos fraccionarios, confirmación exacta y sin duplicar", () =>
+{
+    var h=new HealthSync();
+    for(int i=1;i<5;i++) Assert(h.Hit(i,10,200,20,100,10,100)==null);
+    var r=h.Hit(5,10,200,20,100,10,100);
+    Assert(r is { Amount:1,Before:20,Max:100 });
+    Assert(h.Hit(6,500,200,20,100,10,101)==null);
+    Assert(h.Observe(20,100,102)==Outcome.Submitted);
+    Assert(h.Observe(21,100,103)==Outcome.Confirmed);
+    Assert(h.Observe(21,100,104)==Outcome.Rejected);
+    Assert(h.Hit(6,500,200,21,100,10,105)==null);
+});
+Test("Curación: presupuesto móvil compartido por impacto y pulso", () =>
+{
+    var h=new HealthSync();
+    Assert(h.Hit(1,1000,1000,30,100,10,100) is { Amount:10 });
+    Assert(h.Observe(40,100,101)==Outcome.Confirmed);
+    Assert(h.Fixed(2,9,40,100,10,1099)==null);
+    Assert(h.Fixed(3,25,97,100,10,1100) is { Amount:3 });
+    Assert(h.Observe(100,100,1101)==Outcome.Confirmed);
+    Assert(h.Fixed(4,5,100,100,10,1102)==null);
+    Assert(h.Fixed(5,5,0,100,10,1102)==null);
+});
+Test("Curación incierta: daño simultáneo, timeout, cambio máximo, bloqueo", () =>
+{
+    var h=new HealthSync();
+    Assert(h.Fixed(1,2,20,100,10,1)!=null);
+    Assert(h.Observe(19,100,2)==Outcome.Unknown && h.Blocked);
+    Assert(h.Fixed(2,2,19,100,10,4000)==null);
+    h=new HealthSync();
+    Assert(h.Fixed(1,2,20,100,10,100)!=null);
+    Assert(!h.Expire(2599) && h.Expire(2600) && h.Blocked);
+    h=new HealthSync();
+    Assert(h.Fixed(1,2,20,100,10,0)!=null);
+    Assert(h.Observe(22,120,5)==Outcome.Unknown && h.Blocked);
+});
+Test("Pulsos omiten retraso, se reinician y Frenesí expira", () =>
+{
+    var h=new HealthSync();
+    Assert(!h.Pulse(0,5,true)&&!h.Pulse(4999,5,true)&&h.Pulse(5000,5,true));
+    Assert(h.Pulse(20000,5,true)&&!h.Pulse(20001,5,true));
+    Assert(!h.Pulse(20002,5,false)&&!h.Pulse(20003,5,true));
+    h.Activate(100,15); Assert(h.Active(15099)&&!h.Active(15100));
+});
+Test("Pasivas diferenciadas, etapa y adaptación de Slime acotada", () =>
+{
+    using var store=new ProfileStore(Db()); var profile=Join(store,Player());
+    foreach(var race in Races.All.Values)
+    {
+        var p=Races.Choose(profile,race.Id,true,rules).Next;
+        Assert(RacialPassives.Stage(p,rules)=="inicial");
+        Assert(RacialPassives.Stage(p with { Xp=1000 },rules)!="inicial");
+        bool useful=RacialPassives.Rate(p,rules,20,100,false,true)>0||
+            RacialPassives.KillHeal(p,true,false,20,100)>0||
+            RacialPassives.Recovery(p,rules,true,true,true).Hp>0||
+            RacialPassives.Recovery(p,rules,false,true,true).Hp>0;
+        Assert(useful);
+        if(race.Id=="vampiro")
+        {
+            Assert(RacialPassives.Rate(p,rules,20,100,false,true)==1000);
+            Assert(RacialPassives.Rate(p with { Blood=0 },rules,20,100,false,true)==0);
+        }
+        if(race.Id=="slime")
+        {
+            Assert(RacialPassives.Adaptation(p)==0);
+            Assert(RacialPassives.Adaptation(p with { Attributes=p.Attributes.SetItem("abs_3",3) })>0);
+            Assert(RacialPassives.Adaptation(p with { Attributes=p.Attributes.SetItem("abs_999999",100) })==0);
+        }
+    }
+});
+
 Directory.Delete(root,true);
 Console.WriteLine($"Resultado | {total-failed}/{total} correctas | {failed} fallos");
 return failed == 0 ? 0 : 1;
