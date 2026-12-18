@@ -214,11 +214,11 @@ Test("SQLite arranque repetible y sin filas de jugadores", () =>
     var folder=Fresh();
     Database.Prepare(folder);
     Database.Prepare(folder);
-    Assert(Equals(Sql(folder,"pragma user_version"),3L));
+    Assert(Equals(Sql(folder,"pragma user_version"),4L));
     Assert(Equals(Sql(folder,"select count(*) from profile"),0L));
     Assert(Equals(Sql(folder,"pragma integrity_check"),"ok"));
 });
-Test("Migración 1 a 3 conserva perfil, habilidad y mutación", () =>
+Test("Migración 1 a 4 conserva perfil, habilidad y mutación", () =>
 {
     var folder=Fresh();
     Sql(folder,Resource.Read("001.sql"));
@@ -250,10 +250,10 @@ Test("Base futura y esquema alterado rechazados", () =>
     Database.Prepare(folder);
     Sql(folder,"pragma user_version=15;");
     Throws<InvalidDataException>(()=>Database.Prepare(folder));
-    Sql(folder,"pragma user_version=3;alter table profile add column z integer");
+    Sql(folder,"pragma user_version=4;alter table profile add column z integer");
     Throws<InvalidDataException>(()=>Database.Prepare(folder));
 });
-Test("Integridad referencial, unicidad y límites de sangre en v3", () =>
+Test("Integridad referencial, unicidad y límites de sangre en v4", () =>
 {
     var folder=Fresh();
     Database.Prepare(folder);
@@ -280,7 +280,7 @@ string Db()
     Database.Prepare(folder);
     return folder;
 }
-Test("Esquema 2 a 3 preserva sangre, acumulado, habilidad y revisión", () =>
+Test("Esquema 2 a 4 preserva sangre, acumulado, habilidad y revisión", () =>
 {
     var folder=Fresh();
     Sql(folder,Resource.Read("002.sql"));
@@ -661,6 +661,117 @@ Test("Pasivas diferenciadas, etapa y adaptación de Slime acotada", () =>
             Assert(RacialPassives.Adaptation(p with { Attributes=p.Attributes.SetItem("abs_999999",100) })==0);
         }
     }
+});
+
+Test("Migración 3 a 4 sin cobrar tiempo histórico de observación", () =>
+{
+    var folder=Fresh();
+    Sql(folder,Resource.Read("002.sql"));
+    Sql(folder,Resource.Read("003.sql"));
+    Sql(folder,"insert into profile values(12,'vampiro','joven',1000,50,59999,7); insert into progress(account_id,played_ms,alive_ms) values(12,999999,999999)");
+    Database.Prepare(folder);
+    using var store=new ProfileStore(folder);
+    var s=Join(store,Player());
+    Assert(s.State.Blood==50 && s.Revision==7 && s.BloodClockMs==0 && s.BloodInVisit==0 && s.Alive==999999);
+});
+Test("Sangre: límite de minuto, acumulado y repetición idempotente", () =>
+{
+    var folder=Db(); var v=Player(); using var store=new ProfileStore(folder);
+    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200).Current;
+    var partial=store.Checkpoint(v,new(59999,59999,260,59999),false);
+    Assert(partial.State.Blood==50 && partial.Revision==p.Revision && partial.BloodClockMs==59999);
+    var due=store.Checkpoint(v,new(60000,60000,261,60000),false);
+    Assert(due.State.Blood==49 && due.Revision==p.Revision+1 && due.BloodClockMs==0);
+    var duplicate=store.Checkpoint(v,new(60000,60000,261,60000),false);
+    Assert(duplicate.Revision==due.Revision && duplicate.State.Blood==49 && duplicate.BloodClockMs==0);
+    var more=store.Checkpoint(v,new(181234,181234,380,181234),false);
+    Assert(more.State.Blood==47 && more.BloodClockMs==1234 && more.Revision==due.Revision+1);
+    Assert(Equals(Sql(folder,"select count(*) from mutation where kind='blood_decay'"),2L));
+    var stale=RacialSkills.Activate(p,rules,400,true).Change!;
+    Assert(store.Apply(v,stale,400).Result==Commit.Conflict);
+});
+Test("Sangre: resto persistente tras reconexión; no cobra tiempo desconectado", () =>
+{
+    var folder=Db(); using var store=new ProfileStore(folder); var v=Player();
+    store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200);
+    store.Checkpoint(v,new(45000,45000,260,45000),false);
+    var second=Player(); var joined=store.Checkpoint(second,new(0,0,999999),true);
+    Assert(joined.State.Blood==50 && joined.BloodClockMs==45000 && joined.BloodInVisit==0);
+    var next=store.Checkpoint(second,new(16000,15000,1000015,15000),false);
+    Assert(next.State.Blood==49 && next.BloodClockMs==0 && next.Visits==2);
+});
+Test("Sangre: atómica, nunca negativa, sin revisión nueva a cero", () =>
+{
+    using var store=new ProfileStore(Db()); var v=Player();
+    var chosen=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200).Current;
+    var low=store.Apply(v,new(Guid.NewGuid(),"test",chosen.Revision,chosen.State with { Blood=1 }),201).Current;
+    var exhausted=store.Checkpoint(v,new(180000,180000,380,180000),false);
+    Assert(exhausted.State.Blood==0 && exhausted.Revision==low.Revision+1);
+    var still=store.Checkpoint(v,new(240500,240500,441,240500),false);
+    Assert(still.State.Blood==0 && still.Revision==exhausted.Revision && still.BloodClockMs==500);
+    Assert(RacialSkills.Activate(still,rules,500,true).Change==null);
+    Assert(RacialPassives.Rate(still.State,rules,20,100,false,true)==0 && RacialPassives.Recovery(still.State,rules,false,false,true).Hp==0);
+    var recovered=store.Apply(v,RacialSkills.Reward(still,rules,1,false)!,500).Current;
+    Assert(recovered.State.Blood==1 && recovered.State.Xp==5);
+});
+Test("Sangre: rechaza muestra inválida y raza no vampírica sin alterar reloj", () =>
+{
+    using var store=new ProfileStore(Db()); var v=Player();
+    var p=store.Apply(v,Races.Choose(Join(store,v),"humano",true,rules),200).Current;
+    Throws<InvalidDataException>(()=>store.Checkpoint(v,new(1000,1000,201,1001),false));
+    Throws<InvalidDataException>(()=>store.Checkpoint(v,new(1000,1000,201,1000),false));
+    var saved=store.Checkpoint(v,new(60000,60000,260),false);
+    Assert(saved.Revision==p.Revision && saved.State.Determination==50 && saved.BloodClockMs==0);
+});
+Test("Reloj vivo activo excluye observación, muerte y tiempo anterior a elegir", () =>
+{
+    long now=0; var account=Player().Owner; var folder=Db();
+    using var engine=new PlayerProfiles(new ProfileStore(folder),_=>{},()=>now);
+    var token=engine.Track(0,account,true)!.Value; DrainQueue(engine);
+    engine.SetBloodEnabled(true);
+    now=60000;
+    var original=engine.Inspect(0,account)!.Value.Saved!;
+    engine.ApplyAsync(0,token,Races.Choose(original,"vampiro",true,rules)).GetAwaiter().GetResult();
+    now=90000; engine.Life(0,account.Id,false);
+    now=180000; engine.Life(0,account.Id,true);
+    now=190000; engine.SetBloodEnabled(false);
+    now=270000; engine.SetBloodEnabled(true);
+    now=289999; engine.SaveAll(); DrainQueue(engine);
+    Assert(engine.Inspect(0,account)?.Saved is { State.Blood:50, BloodClockMs:59999 });
+    now=290000; engine.Track(0,account,true); DrainQueue(engine);
+    Assert(engine.Inspect(0,account)?.Saved is { State.Blood:49, BloodClockMs:0 });
+});
+Test("Reloj en producción conserva los recursos de las otras nueve razas", () =>
+{
+    long now=0; using var engine=new PlayerProfiles(new ProfileStore(Db()),_=>{},()=>now);
+    engine.SetBloodEnabled(true);
+    var races=Races.All.Values.Where(r=>r.Id!="vampiro").ToArray();
+    for(int i=0;i<races.Length;i++)
+    {
+        var account=Player(i+1).Owner;
+        var token=engine.Track(i,account,true)!.Value; DrainQueue(engine);
+        var p=engine.Inspect(i,account)!.Value.Saved!;
+        engine.ApplyAsync(i,token,Races.Choose(p,races[i].Id,true,rules)).GetAwaiter().GetResult();
+    }
+    now=180000; engine.SaveAll(); DrainQueue(engine);
+    for(int i=0;i<races.Length;i++)
+    {
+        var p=engine.Inspect(i,Player(i+1).Owner)!.Value.Saved!;
+        Assert(RacialSkills.Resource(p.State)==50 && p.BloodClockMs==0 && p.BloodInVisit==0);
+    }
+});
+Test("Frenesí, etapas y drenaje: balance exacto y restablecimiento de pulso", () =>
+{
+    using var store=new ProfileStore(Db()); var v=Player();
+    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200).Current;
+    Assert(RacialPassives.Rate(p.State,rules,60,100,true,false)==200);
+    Assert(RacialPassives.Rate(p.State with { Xp=1000 },rules,60,100,true,false)==250);
+    Assert(RacialPassives.Rate(p.State,rules,25,100,false,true)==1000);
+    var spent=store.Apply(v,RacialSkills.Activate(p,rules,210,true).Change!,210).Current;
+    Assert(spent.State.Blood==20 && spent.State.Abilities["frenesi"].ReadyUtc==390);
+    Assert(RacialPassives.Recovery(spent.State,rules,false,false,false)==(1,5));
+    var h=new HealthSync(); Assert(!h.Pulse(100,5,true)); h.Pause();
+    Assert(!h.Pulse(9999,5,true) && h.Pulse(14999,5,true));
 });
 
 Directory.Delete(root,true);

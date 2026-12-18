@@ -32,6 +32,7 @@ internal static class RacialSkills
         if(!alive || now<0 || !Races.All.TryGetValue(profile.State.Race,out var race)) return (null,"Raza o estado no válido.");
         var terms=Terms(race,rules);
         var skill=profile.State.Abilities.GetValueOrDefault(race.Skill,new Skill(1,0));
+        if(race.Id=="vampiro" && Resource(profile.State)==0) return (null,"Recurso insuficiente.");
         if(skill.ReadyUtc>now) return (null,$"Enfriamiento: {skill.ReadyUtc-now}s.");
         if(Resource(profile.State)<terms.Cost) return (null,"Recurso insuficiente.");
         if(now>long.MaxValue-terms.Cooldown) return (null,"Reloj fuera de rango.");

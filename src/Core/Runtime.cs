@@ -119,6 +119,7 @@ internal sealed class Runtime(string folder, Action<Exception>? onStorageError =
                     onStorageError?.Invoke(error);
                 });
             }
+            Profiles?.SetBloodEnabled(next.Mode == "active");
             Volatile.Write(ref _config, next);
         }
     }

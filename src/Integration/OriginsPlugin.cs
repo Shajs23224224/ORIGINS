@@ -93,11 +93,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     hooks.Bind(() => Commands.ChatCommands.Add(alias), () => Commands.ChatCommands.Remove(alias));
                 }
                 else Info("El alias perfil está ocupado. Usa /origins perfil.");
-                foreach (var name in new[] { "raza", "razas", "habilidad" })
+                foreach (var name in new[] { "raza", "razas", "habilidad", "recurso", "frenesi" })
                 {
                     if (Commands.ChatCommands.Any(c=>c.Names.Contains(name,StringComparer.OrdinalIgnoreCase)))
-                        throw new InvalidOperationException("Comando ocupado: " + name);
-                    var raceCommand = new Command(name == "raza" ? RaceCommand : name == "razas" ? RaceList : SkillCommand, name);
+                        { if(name is "recurso" or "frenesi") { Info("Alias ocupado: "+name); continue; }
+                        throw new InvalidOperationException("Comando ocupado: " + name); }
+                    var raceCommand = new Command(name switch { "raza"=>RaceCommand, "razas"=>RaceList, "recurso"=>ResourceCommand, "frenesi"=>FrenzyCommand, _=>SkillCommand }, name);
                     hooks.Bind(()=>Commands.ChatCommands.Add(raceCommand),()=>Commands.ChatCommands.Remove(raceCommand));
                 }
                 hooks.Bind(() => ServerApi.Hooks.GamePostInitialize.Register(this, WorldReady),
@@ -294,7 +295,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var hit=_combat.Accept(evidence,type,scope.Killed,boss);
         if(hit is not { } applied) return;
         Interlocked.Increment(ref _validHits);
-        if(rules.Mode=="active" && player.HasPermission("origins.skill"))
+        if(rules.Mode=="active" && player.HasPermission("origins.skill") &&
+            !view.Value.BloodDue && (saved.State.Race!="vampiro" || saved.State.Blood>0))
         {
             if(Interlocked.Increment(ref _healQueued)<=512)
                 _healHits.Enqueue(new(player.Index,view.Value.Session,_lifeEpoch.GetValueOrDefault(view.Value.Session,-1),applied.Damage,applied.Kill,boss));
@@ -364,7 +366,10 @@ public sealed class OriginsPlugin : TerrariaPlugin
             // Conservar la cuarentena de solicitudes pendientes; cambiar de modo
             // no debe permitir otro envío incierto dentro de la misma vida.
             foreach(var entry in _health.Values)
+            {
+                entry.Sync.Pause();
                 if(entry.Sync.Pending!=null) { entry.Sync.Fail(); Interlocked.Increment(ref _healUnknown); }
+            }
             return;
         }
         long now=Environment.TickCount64;
@@ -377,8 +382,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(!_lifeEpoch.TryGetValue(token,out long epoch)) continue;
             if(!CanHeal(p))
             {
-                if(_health.TryGetValue(token,out var unusable)&&unusable.Sync.Pending!=null)
-                { unusable.Sync.Fail(); Interlocked.Increment(ref _healUnknown); }
+                if(_health.TryGetValue(token,out var unusable))
+                {
+                    unusable.Sync.Pause();
+                    if(unusable.Sync.Pending!=null) { unusable.Sync.Fail(); Interlocked.Increment(ref _healUnknown); }
+                }
                 continue;
             }
             var life=HealthFor(token,epoch);
@@ -404,6 +412,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                core.Profiles?.Inspect(hit.Slot,Identity(p)) is not { Error:false,Saved:{ } profile } view||
                view.Session!=hit.Token||HealthFor(hit.Token,hit.Epoch) is not { } life) continue;
             var sync=life.Sync;
+            if(view.BloodDue) { sync.Pause(); continue; }
             int hp=p.TPlayer.statLife,max=p.TPlayer.statLifeMax;
             int rate=RacialPassives.Rate(profile.State,rules,hp,max,Main.dayTime,sync.Active(now));
             int fixedHp=hit.Kill?RacialPassives.KillHeal(profile.State,hit.Boss,Main.dayTime,hp,max):0;
@@ -418,8 +427,10 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 core.Profiles?.Inspect(pair.Key,Identity(p)) is not { Error:false,Saved:{ } profile } view||
                 view.Session!=pair.Value||HealthFor(pair.Value,_lifeEpoch.GetValueOrDefault(pair.Value,-1)) is not { } life) continue;
             var sync=life.Sync;
+            if(view.BloodDue) { sync.Pause(); continue; }
             // Jungle es una zona nativa; no se inventa un bioma del cliente.
             var terms=RacialPassives.Recovery(profile.State,rules,Main.dayTime,p.TPlayer.ZoneJungle,sync.Active(now));
+            if(terms.Hp<=0 && RacialSkills.Resource(profile.State)<=0) sync.Pause();
             if(sync.Pulse(now,Math.Max(1,terms.Seconds),terms.Hp>0))
                 SendHeal(p,life,sync.Fixed(Interlocked.Increment(ref _healthSequence),terms.Hp,
                     p.TPlayer.statLife,p.TPlayer.statLifeMax,rules.Drain.CapRollingSecond,now));
@@ -504,7 +515,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
         else p.SendInfoMessage("Uso: /razas, /raza info <raza>, /raza elegir <raza>, /raza confirmar, /raza cancelar");
     }
 
-    private void SkillCommand(CommandArgs args)
+    private void ResourceCommand(CommandArgs args) => SkillStatus(args,false,false);
+    private void FrenzyCommand(CommandArgs args) => SkillStatus(args,true,true);
+    private void SkillCommand(CommandArgs args) => SkillStatus(args,
+        args.Parameters.Count==1 && args.Parameters[0]=="usar",false);
+
+    private void SkillStatus(CommandArgs args,bool use,bool vampireOnly)
     {
         var p=args.Player; var core=_core;
         if(!p.RealPlayer || !p.IsLoggedIn || p.Account==null || core?.Config is not { } rules || core.Profiles==null)
@@ -512,15 +528,20 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var view=core.Profiles.Inspect(p.Index,Identity(p));
         if(view is not { Error:false,Saved:{ } profile } || !Races.All.TryGetValue(profile.State.Race,out var race))
         { p.SendErrorMessage("Elige una raza primero."); return; }
+        if(vampireOnly && race.Id!="vampiro")
+        { p.SendErrorMessage("Frenesí es exclusivo del vampiro."); return; }
         long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var terms=RacialSkills.Terms(race,rules);
-        if(args.Parameters.Count==0)
+        if(!use && args.Parameters.Count==0)
         {
             long ready=profile.State.Abilities.GetValueOrDefault(race.Skill,new Skill(1,0)).ReadyUtc;
             p.SendInfoMessage($"{race.SkillName} | {race.Resource} {RacialSkills.Resource(profile.State)}/100 | coste {terms.Cost} | espera {Math.Max(0,ready-now)}s | /habilidad usar");
+            if(race.Id=="vampiro") BloodStatus(p,view.Value,rules);
             return;
         }
-        if(args.Parameters.Count!=1 || args.Parameters[0]!="usar") { p.SendErrorMessage("Uso: /habilidad usar."); return; }
+        if(!use || (vampireOnly && args.Parameters.Count!=0))
+        { p.SendErrorMessage("Uso: /recurso, /habilidad usar o /frenesi."); return; }
+        if(view.Value.BloodDue) { p.SendErrorMessage("Guardando consumo de sangre. Intenta nuevamente."); return; }
         if(!p.HasPermission("origins.skill") || !Main.ServerSideCharacter || p.TPlayer.hostile)
         { p.SendErrorMessage("Habilidad requiere origins.skill, SSC y PvP desactivado."); return; }
         if((DateTime.UtcNow-p.LastThreat).TotalSeconds<5)
@@ -534,7 +555,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if((DateTime.UtcNow-current.LastThreat).TotalSeconds<5)
             { current.SendErrorMessage("Gasto confirmado; efecto bloqueado temporalmente por TShock."); return; }
             current.SetBuff(race.Buff,checked(terms.Duration*60));
-            if(rules.Mode=="active")
+            if(rules.Mode=="active" && _core?.Config?.Mode=="active")
             {
                 var life=HealthFor(view.Value.Session,_lifeEpoch.GetValueOrDefault(view.Value.Session,-1));
                 life?.Sync.Activate(Environment.TickCount64,terms.Duration);
@@ -544,6 +565,15 @@ public sealed class OriginsPlugin : TerrariaPlugin
             Interlocked.Increment(ref _buffs);
             current.SendSuccessMessage($"Habilidad enviada: {race.SkillName} | {race.Resource} {RacialSkills.Resource(receipt.Current.State)}/100");
         });
+    }
+
+    private static void BloodStatus(TSPlayer p,ProfileView view,Rules rules)
+    {
+        if(view.Saved is not { } profile || profile.State.Race!="vampiro") return;
+        string stage=RacialPassives.Stage(profile.State,rules);
+        string clock=rules.Mode!="active" ? "pausado (observación)" : !Living(p) ? "pausado (sin vida)" :
+            view.BloodDue ? "guardando" : $"próximo consumo en {view.SecondsToDecay}s";
+        p.SendInfoMessage($"Sangre {profile.State.Blood}/100 | etapa {stage} | {clock} | {(profile.State.Blood==0?"drenaje suspendido":"drenaje disponible")}");
     }
 
     private void ShowProfile(CommandArgs args)
@@ -586,6 +616,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             p.SendInfoMessage($"Sangre {state.Blood} | Determinación {state.Determination}");
             if(Races.All.TryGetValue(state.Race,out var spec))
                 p.SendInfoMessage($"{spec.Resource}: {RacialSkills.Resource(state)}/100 | {spec.SkillName}");
+            if(state.Race=="vampiro" && core.Config is { } rules) BloodStatus(p,view,rules);
             if(state.Race=="slime") p.SendInfoMessage($"Absorciones registradas: {state.Attributes.Where(x=>x.Key.StartsWith("abs_",StringComparison.Ordinal)).Sum(x=>(long)x.Value)}");
         }
         p.SendInfoMessage($"Visitas {profile.Visits} | Conectado {Duration(view.Connected)} | Con vida {Duration(view.Alive)}");
@@ -605,7 +636,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.6.1-dev | {config?.Mode ?? "suspendido"} | fases 4–6 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.7.0-dev | {config?.Mode ?? "suspendido"} | fases 4–7 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

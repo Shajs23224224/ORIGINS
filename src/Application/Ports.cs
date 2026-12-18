@@ -13,7 +13,7 @@ public interface IHealthGateway
 // Solo valores inmutables cruzan la frontera entre el juego y el escritor SQLite.
 internal readonly record struct Account(long Id, string Registered);
 internal readonly record struct Visit(Account Owner, Guid Key);
-internal readonly record struct ClockSample(long Connected, long Alive, long Utc);
+internal readonly record struct ClockSample(long Connected, long Alive, long Utc, long BloodAlive = 0);
 internal readonly record struct Skill(int Rank, long ReadyUtc);
 
 internal sealed record Progress(
@@ -23,7 +23,7 @@ internal sealed record Progress(
 
 internal sealed record Profile(
     long AccountId, long Revision, Progress State, long CreatedUtc, long SeenUtc,
-    long Visits, long Connected, long Alive, long InVisit, long AliveInVisit);
+    long Visits, long Connected, long Alive, long InVisit, long AliveInVisit, long BloodClockMs = 0, long BloodInVisit = 0);
 
 internal sealed record Change(Guid OperationId, string Kind, long ExpectedRevision, Progress Next);
 internal enum Commit { Saved, Duplicate, Conflict }

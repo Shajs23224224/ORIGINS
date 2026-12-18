@@ -17,6 +17,7 @@ internal sealed class HealthSync
     public long ActiveUntil { get; private set; }
     public void Activate(long now,int seconds) => ActiveUntil=checked(now+1000L*seconds);
     public bool Active(long now) => now<ActiveUntil;
+    public void Pause() { _nextPulse=0; _carry=0; }
     public bool Pulse(long now,int seconds,bool eligible)
     {
         if(!eligible) { _nextPulse=0; return false; }

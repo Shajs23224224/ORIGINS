@@ -3,27 +3,37 @@ using Origins.Application;
 
 namespace Origins.Core;
 
-internal readonly record struct ProfileView(Session Session, Profile? Saved, long Connected, long Alive, bool Error);
+internal readonly record struct ProfileView(Session Session, Profile? Saved, long Connected, long Alive, bool Error, long BloodElapsed = 0)
+{
+    public bool BloodDue => BloodElapsed >= 60000;
+    public int SecondsToDecay => (int)((60000 - BloodElapsed % 60000 + 999) / 1000);
+}
 
 // El hilo de juego solo captura valores. El escritor es el único propietario de IStore.
 internal sealed class PlayerProfiles : IDisposable
 {
     internal const long SavePeriod = 30000;
-    private sealed class Ticket(Session session, Account account, long now, bool alive)
+    private sealed class Ticket(Session session, Account account, long now, bool alive, bool bloodEnabled)
     {
         public readonly Session Token = session;
         public readonly Visit Visit = new(account, Guid.NewGuid());
         public Profile? Snapshot;
-        public bool Failed, Queued, Dirty, Changing;
-        public bool Alive = alive;
-        public long Last = now, Due = now + SavePeriod, Total, Living;
+        public bool Failed, Queued, Dirty, Changing, Attached=true;
+        public bool Alive = alive, BloodEnabled = bloodEnabled;
+        public long Last = now, Due = now + SavePeriod, Total, Living, BloodLiving;
+        public long BloodElapsed => Snapshot is { State.Race: "vampiro" } p
+            ? p.BloodClockMs + Math.Max(0,BloodLiving-p.BloodInVisit) : 0;
 
         public void Advance(long current)
         {
             if (current <= Last) return;
             var elapsed = current - Last;
             Total += elapsed;
-            if (Alive) Living += elapsed;
+            if (Alive)
+            {
+                Living += elapsed;
+                if(BloodEnabled && !Failed && Snapshot?.State.Race=="vampiro") BloodLiving += elapsed;
+            }
             Last = current;
         }
     }
@@ -36,7 +46,7 @@ internal sealed class PlayerProfiles : IDisposable
     private readonly IStore _store;
     private readonly Func<long> _now;
     private readonly Action<Exception> _report;
-    private bool _closed;
+    private bool _closed, _bloodEnabled;
     private long _saves, _failures;
     public long Saves => Interlocked.Read(ref _saves);
     public long Failures => Interlocked.Read(ref _failures);
@@ -67,7 +77,7 @@ internal sealed class PlayerProfiles : IDisposable
                 {
                     existing.Advance(now);
                     existing.Alive = alive;
-                    if (now >= existing.Due) Schedule(existing);
+                    if (now >= existing.Due || (!existing.Queued && existing.BloodElapsed >= 60000)) Schedule(existing);
                     return existing.Token;
                 }
                 Detach(slot, now);
@@ -76,10 +86,25 @@ internal sealed class PlayerProfiles : IDisposable
             if (_work.Count >= 512) return null;
             var token = _book.Open(slot, account.Id);
             if (token == null) return null;
-            var entry = new Ticket(token.Value, account, now, alive);
+            var entry = new Ticket(token.Value, account, now, alive, _bloodEnabled);
             _slots.Add(slot,entry);
             Schedule(entry);
             return entry.Token;
+        }
+    }
+
+    public void SetBloodEnabled(bool enabled)
+    {
+        lock (_gate)
+        {
+            var now = _now();
+            foreach(var e in _slots.Values)
+            {
+                e.Advance(now);
+                e.BloodEnabled = enabled;
+                if(e.BloodElapsed>=60000 && !e.Queued) Schedule(e);
+            }
+            _bloodEnabled = enabled;
         }
     }
 
@@ -99,9 +124,10 @@ internal sealed class PlayerProfiles : IDisposable
         {
             if (!_slots.TryGetValue(slot, out var e) || e.Visit.Owner != account) return null;
             e.Advance(_now());
+            if(e.BloodElapsed>=60000 && !e.Queued) Schedule(e);
             var p = e.Snapshot;
             return new ProfileView(e.Token, p, (p == null ? 0 : p.Connected-p.InVisit)+e.Total,
-                (p == null ? 0 : p.Alive-p.AliveInVisit)+e.Living, e.Failed);
+                (p == null ? 0 : p.Alive-p.AliveInVisit)+e.Living, e.Failed, e.BloodElapsed);
         }
     }
 
@@ -115,6 +141,7 @@ internal sealed class PlayerProfiles : IDisposable
         if (!_slots.Remove(slot, out var e)) return;
         _book.Close(slot);
         e.Advance(now);
+        e.Attached=false;
         Schedule(e);
     }
 
@@ -150,7 +177,7 @@ internal sealed class PlayerProfiles : IDisposable
             lock (_gate)
             {
                 e.Dirty = false;
-                sample = new ClockSample(e.Total,e.Living,Utc());
+                sample = new ClockSample(e.Total,e.Living,Utc(),e.BloodLiving);
                 opening = e.Snapshot == null;
             }
             try
@@ -159,6 +186,7 @@ internal sealed class PlayerProfiles : IDisposable
                 lock (_gate)
                 {
                     // El resultado solo modifica el objeto de esta visita, incluso tras reutilizar la ranura.
+                    if(e.Attached) e.Advance(_now());
                     e.Snapshot = snap;
                     e.Failed = false;
                 }
@@ -166,7 +194,7 @@ internal sealed class PlayerProfiles : IDisposable
             }
             catch (Exception ex)
             {
-                lock (_gate) e.Failed = true;
+                lock (_gate) { if(e.Attached) e.Advance(_now()); e.Failed = true; }
                 Fault(ex);
             }
             lock (_gate)
@@ -195,6 +223,7 @@ internal sealed class PlayerProfiles : IDisposable
                     var result = _store.Apply(e.Visit,change,Utc());
                     lock (_gate)
                     {
+                        if(e.Attached) e.Advance(_now());
                         e.Snapshot = result.Current;
                         e.Changing = false;
                     }
@@ -204,6 +233,7 @@ internal sealed class PlayerProfiles : IDisposable
                 {
                     lock (_gate)
                     {
+                        if(e.Attached) e.Advance(_now());
                         e.Failed = true;
                         e.Changing = false;
                     }
@@ -233,13 +263,13 @@ internal sealed class PlayerProfiles : IDisposable
                     var change=create(current);
                     if(change==null) return;
                     var result=_store.Apply(e.Visit,change,Utc());
-                    lock(_gate) e.Snapshot=result.Current;
+                    lock(_gate) { if(e.Attached) e.Advance(_now()); e.Snapshot=result.Current; }
                     if(result.Result!=Commit.Saved)
                         Fault(new InvalidOperationException("Recompensa sin confirmar: "+result.Result));
                 }
                 catch(Exception ex)
                 {
-                    lock(_gate) e.Failed=true;
+                    lock(_gate) { if(e.Attached) e.Advance(_now()); e.Failed=true; }
                     Fault(ex);
                 }
             });

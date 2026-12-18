@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.6.1-dev</Version>
+    <Version>0.7.0-dev</Version>
     <Description>Perfiles de ORIGINS para TShock 6.2.1</Description>
     <DebugType>embedded</DebugType>
     <GenerateDependencyFile>false</GenerateDependencyFile>

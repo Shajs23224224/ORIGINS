@@ -127,7 +127,7 @@ def run(lab, number, clients):
                 time.sleep(.4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.6.1.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.7.0.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -184,13 +184,13 @@ def smoke(lab):
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.6.1-dev .*observe")
+        cmd("estado","ORIGINS 0.7.0-dev .*observe")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
-        check("SSC activo" in before and "SQLite v3" in before, "SSC activo y esquema 3")
+        check("SSC activo" in before and "SQLite v4" in before, "SSC activo y esquema 4")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.6.1-dev")
+            one.until("ORIGINS 0.7.0-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -227,7 +227,7 @@ def smoke(lab):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.6.1-dev")
+                    one.until("ORIGINS 0.7.0-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -246,7 +246,7 @@ def smoke(lab):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.6.1-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.7.0-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -274,7 +274,7 @@ def smoke(lab):
     dbcon=sqlite3.connect(db)
     try:
         check(dbcon.execute("pragma integrity_check").fetchone()==("ok",) and
-              dbcon.execute("pragma user_version").fetchone()==(3,), "integridad final de SQLite v3")
+              dbcon.execute("pragma user_version").fetchone()==(4,), "integridad final de SQLite v4")
         check(dbcon.execute("select count(*),sum(visits) from progress").fetchone()==(4,7),"cuatro cuentas y siete visitas exactas")
         check(dbcon.execute("select xp,determination,level,rank,ready_utc,points from profile join progress using(account_id) join ability using(account_id) join attribute using(account_id) where account_id=?",(first,)).fetchone()==(1234,45,20,3,2100000000,15),"guardado de tiempo conserva progreso y enfriamiento")
         check(dbcon.execute("pragma foreign_key_check").fetchall()==[], "sin filas huérfanas")
@@ -318,10 +318,10 @@ def smoke(lab):
                     player.until("Raza "+race+" | Nivel 1 | XP 0")
                     player.command("/raza elegir humano")
                     player.until("Raza no disponible")
-                    player.command("/habilidad")
+                    player.command("/recurso")
                     player.until("/habilidad usar")
                     before_buff=player.buff_packets
-                    player.command("/habilidad usar")
+                    player.command("/frenesi" if race=="vampiro" else "/habilidad usar")
                     player.until("Habilidad enviada")
                     check(player.buff_packets>before_buff,"paquete nativo de buff recibido: "+race)
                     player.command("/habilidad usar")
@@ -430,6 +430,52 @@ def smoke(lab):
                 slime.command("/habilidad usar")
                 slime.until("Habilidad enviada")
                 check(slime.buff_packets>=before_buff+2,"Slime recibe regeneración y adaptación de zombi")
+    # Semilla de laboratorio (servidor detenido): cuatro segundos antes del minuto.
+    # La pérdida siguiente debe producirla el reloj del plugin real, no SQL.
+    vampire_id=account("OrigenRaza1")
+    with sqlite3.connect(db) as con:
+        con.execute("update profile set blood=1 where account_id=?",(vampire_id,))
+        con.execute("update progress set blood_clock_ms=56000 where account_id=?",(vampire_id,))
+        con.execute("update ability set ready_utc=0 where account_id=?",(vampire_id,))
+    with run(lab,5,clients) as (cmd,connect):
+        with connect("OrigenRaza1") as vamp:
+            vamp.command("/recurso")
+            vamp.until("Sangre")
+            limit=time.monotonic()+18
+            while time.monotonic()<limit and sql("select blood from profile where account_id=?",(vampire_id,))!=[(0,)]:
+                time.sleep(.2)
+            check(sql("select blood from profile where account_id=?",(vampire_id,))==[(0,)],"fase 7: minuto vivo activo consume la última sangre en TShock")
+            check(sql("select count(*) from mutation where kind='blood_decay' and account_id=?",(vampire_id,))[0][0]>=1,"consumo auditado mediante revisión SQLite")
+            vamp.command("/frenesi")
+            vamp.until("Recurso insuficiente")
+            check(True,"Frenesí bloqueado a sangre cero")
+            vamp.command("/perfil")
+            vamp.until("drenaje suspendido")
+            cmd("guardar","Guardado solicitado")
+            with connect("OriginsCuatro") as anchor:
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,20,100))
+                time.sleep(.3)
+                cmd("!originslab OriginsCuatro OrigenRaza1 hp-night","HP OrigenRaza1 20/100")
+                time.sleep(5.6)
+                cmd("diagnostico",r"Curación enviada 0 ")
+                check(True,"fase 7: sin regeneración nocturna con sangre cero")
+                cmd("!originslab OriginsCuatro OrigenRaza1 health",r"caso health HP .*finalizado")
+                limit=time.monotonic()+5
+                while time.monotonic()<limit and sql("select blood from profile where account_id=?",(vampire_id,))!=[(1,)]:
+                    time.sleep(.1)
+                check(sql("select blood from profile where account_id=?",(vampire_id,))==[(1,)],"fase 7: baja válida recupera una sangre desde cero")
+                cmd("diagnostico",r"Curación enviada 0 ")
+                check(True,"el golpe sin sangre no drena aun cuando la baja recupera recurso")
+                cmd("!originslab OriginsCuatro OrigenRaza1 hp-night","HP OrigenRaza1 20/100")
+                packet=vamp.waitpacket(66)
+                slot,amount=struct.unpack("<Bh",packet[:3])
+                check(slot==vamp.slot and amount==1,"fase 7: regeneración nocturna vuelve con sangre y envía exactamente 1 HP")
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,21,100))
+                time.sleep(.3)
+                cmd("diagnostico",r"Curación enviada 1 .*sincronizadas 1 .*HP 1 ")
+    state=sql("select blood_clock_ms from progress where account_id=?",(vampire_id,))
+    check(0<=state[0][0]<60000,"resto del minuto guardado tras desconectar")
+    check(sql("select count(*) from progress join profile using(account_id) where race!='vampiro' and (blood_clock_ms!=0 or visit_blood_ms!=0)")==[(0,)],"fase 7: nueve razas sin consumo de sangre")
     check(sql("select count(*) from profile where race!='sin_elegir'")==[(13,)],"diez nuevas razas, cuentas auxiliares y perfil histórico")
     check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[],"integridad tras las fases 4 y 6")
 

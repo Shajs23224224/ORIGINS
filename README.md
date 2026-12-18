@@ -67,3 +67,9 @@ un binario; no uses archivos históricos como sustitutos de una compilación nue
 Consulta [contrato de curación y sincronización](docs/FASE-6-SINCRONIZACION.md).
 El modo experimental `active` se habilita explícitamente con el JSON y
 `origins recargar`. El modo inicial sigue siendo `observe`.
+
+## ORIGINS 0.7.0-dev (fase 7)
+
+[Vampirismo y reloj persistente de sangre](docs/FASE-7-VAMPIRISMO.md).
+SQLite v4 migra automáticamente perfiles existentes. Respalda los datos
+antes de actualizar. /recurso para las diez razas y /frenesi para el vampiro.
