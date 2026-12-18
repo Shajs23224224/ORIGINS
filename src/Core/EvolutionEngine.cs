@@ -100,6 +100,17 @@ internal static class EvolutionEngine
             { Evolution=e with { AbsorbedHp=total } });
     }
 
+    public static Change? CreditLunarNights(Profile p,long nights,int blood)
+    {
+        if(p.State.Race!="vampiro"||nights<=0||blood<0||blood>nights) return null;
+        var e=p.State.Evolution;
+        return new(Guid.NewGuid(),"lunar_nights",p.Revision,p.State with { Evolution=e with
+        {
+            LunarNights=e.LunarNights>long.MaxValue-nights?long.MaxValue:e.LunarNights+nights,
+            BloodMoons=(int)Math.Min(int.MaxValue,(long)e.BloodMoons+blood)
+        } });
+    }
+
     public static Change? CreditVampireBloodMoon(Profile p)
     {
         if(p.State.Race!="vampiro"||p.State.Evolution.BloodMoons==int.MaxValue) return null;
