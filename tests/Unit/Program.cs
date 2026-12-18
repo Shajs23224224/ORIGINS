@@ -215,7 +215,7 @@ Test("SQLite arranque repetible y sin filas de jugadores", () =>
     var folder=Fresh();
     Database.Prepare(folder);
     Database.Prepare(folder);
-    Assert(Equals(Sql(folder,"pragma user_version"),5L));
+    Assert(Equals(Sql(folder,"pragma user_version"),6L));
     Assert(Equals(Sql(folder,"select count(*) from profile"),0L));
     Assert(Equals(Sql(folder,"pragma integrity_check"),"ok"));
 });
@@ -913,7 +913,7 @@ Test("Migración 4 a 5 conserva datos y no inventa progreso histórico", () =>
     var p=Join(store,Player());
     Assert(p.State.Xp==1000&&p.State.Blood==57&&p.State.Level==2&&p.State.FreePoints==1&&p.BloodClockMs==1234&&p.Revision==7);
     Assert(p.State.Evolution==default&&p.State.Abilities["frenesi"]==new Skill(1,500));
-    Assert(Equals(Sql(folder,"pragma user_version"),5L));
+    Assert(Equals(Sql(folder,"pragma user_version"),6L));
     Throws<SqliteException>(()=>Sql(folder,"update progress set elite_kills=1"));
     Throws<SqliteException>(()=>Sql(folder,"update progress set mission_flags=8"));
     Throws<SqliteException>(()=>Sql(folder,"update progress set evolution_branch=6"));
@@ -1029,6 +1029,18 @@ Test("Misiones y XP de jefe: solo la baja clasificada completa cuenta para requi
     Assert(claim.Xp==500&&claim.Evolution.Missions==2);
     var claim2=EvolutionEngine.Claim(high with { State=claim },EvolutionEngine.Missions[2],rules,true).Change!.Next;
     Assert(claim2.Xp==1500&&claim2.Evolution.Missions==6&&claim2.Level==2);
+});
+Test("Vampiro: absorción confirmada persistente e idempotencia", () =>
+{
+    var folder=Db(); var v=Player(); using var store=new ProfileStore(folder);
+    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200).Current;
+    Assert(EvolutionEngine.CreditVampireDrain(p,0)==null);
+    Assert(EvolutionEngine.CreditVampireDrain(p,-1)==null);
+    var change=EvolutionEngine.CreditVampireDrain(p,7)!;
+    Assert(store.Apply(v,change,201).Current.State.Evolution.AbsorbedHp==7);
+    Assert(store.Apply(v,change,201).Result==Commit.Duplicate);
+    Assert(store.Checkpoint(v,new(0,0,202),true).State.Evolution.AbsorbedHp==7);
+    Assert(EvolutionEngine.CreditVampireDrain(p with { State=p.State with { Race="humano" } },7)==null);
 });
 Directory.Delete(root,true);
 Console.WriteLine($"Resultado | {total-failed}/{total} correctas | {failed} fallos");
