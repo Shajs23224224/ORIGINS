@@ -100,6 +100,13 @@ internal static class EvolutionEngine
             { Evolution=e with { AbsorbedHp=total } });
     }
 
+    public static Change? CreditVampireBloodMoon(Profile p)
+    {
+        if(p.State.Race!="vampiro"||p.State.Evolution.BloodMoons==int.MaxValue) return null;
+        return new(Guid.NewGuid(),"vampire_blood_moon",p.Revision,p.State with
+            { Evolution=p.State.Evolution with { BloodMoons=p.State.Evolution.BloodMoons+1 } });
+    }
+
     public static bool VampirePrimordialMilestones(long absorbedHp,int bloodMoons)
         => absorbedHp>=100000 && bloodMoons>=30;
 
