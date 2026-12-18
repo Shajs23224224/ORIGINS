@@ -27,6 +27,7 @@ internal static class RacialPassives
             "slime" =>Math.Min(400,100+25*bonus+20*p.Attributes.Keys.Count(k=>k.StartsWith("abs_",StringComparison.Ordinal))),
             _=>0
         };
+        rate=(int)Math.Round(GeneticsEngine.Advantage(rate,(GeneticQuality)p.Evolution.GeneticQuality));
         if(p.Race=="vampiro")
         {
             if(active) rate+=rules.Frenzy.BonusBps;
