@@ -27,6 +27,10 @@ internal static class LunarHeritage
             Regeneration=e.Regeneration*(1+n*.002), DefenseFlat=(int)(n*.05),
             Resistance=Math.Min(40,e.Resistance+n*.02) };
     }
+    public static int Defense(int baseline,LunarBonus bonus) =>
+        (int)Math.Clamp(Math.Floor(Math.Max(0,baseline)*(1+bonus.DefensePercent/100)+bonus.DefenseFlat),0,int.MaxValue);
+    public static int Resist(int damage,LunarBonus bonus) =>
+        damage<=0?0:Math.Max(1,(int)Math.Round(damage*(1-Math.Clamp(bonus.Resistance,0,40)/100)));
     // Priority avoids incompatible simultaneous invasions.
     public static LunarEvent Scheduled(long night,bool hardmode,bool pumpkinUnlocked,bool frostUnlocked)
     {
