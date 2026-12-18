@@ -57,3 +57,8 @@ python3 tests/Integration/smoke.py
 La salida queda en `src/bin/Release/net9.0/Origins.dll`. Las pruebas de integración requieren Linux x64 y Python 3.10 o superior. Preparan un TShock temporal en 127.0.0.1, crean cuentas efímeras y generan un mundo pequeño. Si pasas un .wld compatible como primer argumento se ensaya con una copia. El guion usa el protocolo 326 y los mensajes en inglés de la distribución de referencia. Los archivos `tests/check.py` y `tests/audit.py` son verificaciones históricas de los esquemas 1 y 2. Los registros de esta entrega se encuentran en `docs/evidencia`.
 
 [Continuar: Fase 4](docs/Informe-Origins-0.3.0.html#continuar)
+
+## ORIGINS 0.6.0-dev
+Desarrollo de fases 4–6: consulta [alcance, razas, comandos y límites](docs/FASES-4-5-6.md).
+La rama de desarrollo requiere comprobación en GitHub Actions antes de instalar
+un binario; no uses archivos históricos como sustitutos de una compilación nueva.

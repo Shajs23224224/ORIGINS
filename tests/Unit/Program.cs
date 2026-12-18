@@ -510,6 +510,83 @@ Test("El reloj parcial no concede ni consume sangre en observación", () =>
     Assert(s.State.Blood==68 && Equals(Sql(folder,"select online_ms from profile"),1200L));
 });
 
+Test("Catálogo: nueve públicas y Slime con permiso", () =>
+{
+    Assert(Races.All.Count==10 && Races.All.Values.Count(x=>!x.Secret)==9);
+    Assert(!Races.Allowed("slime",false) && Races.Allowed("slime",true));
+    Assert(Races.Normalize(" No muerto ")=="no_muerto" && Races.Normalize("DRACÓNIDO")=="draconido");
+});
+foreach(var race in Races.All.Values)
+{
+    Test($"Fases 4 y 6: elección y habilidad persistentes de {race.Id}", () =>
+    {
+        var folder=Db(); var visit=Player();
+        using var store=new ProfileStore(folder);
+        var original=Join(store,visit);
+        var token=new Session(original.AccountId,1);
+        var choices=new RaceChoices();
+        Assert(choices.Select(token,original,race.Id,true,100));
+        Assert(choices.Confirm(token,original,true,101)==race.Id);
+        Assert(choices.Confirm(token,original,true,102)==null);
+        var selected=store.Apply(visit,Races.Choose(original,race.Id,true,rules),200).Current;
+        Assert(selected.State.Race==race.Id && RacialSkills.Resource(selected.State)==50);
+        Throws<InvalidOperationException>(()=>Races.Choose(selected,race.Id,true,rules));
+        var skill=RacialSkills.Activate(selected,rules,210,true);
+        Assert(skill.Change!=null);
+        var spent=store.Apply(visit,skill.Change!,210).Current;
+        Assert(RacialSkills.Resource(spent.State)==50-RacialSkills.Terms(race,rules).Cost);
+        Assert(spent.State.Abilities[race.Skill].ReadyUtc==210+RacialSkills.Terms(race,rules).Cooldown);
+        Assert(RacialSkills.Activate(spent,rules,211,true).Change==null);
+        Assert(RacialSkills.Activate(spent,rules,9999,false).Change==null);
+        var saved=store.Checkpoint(visit,new ClockSample(1000,1000,220),false);
+        Assert(saved.State.Abilities[race.Skill]==spent.State.Abilities[race.Skill]);
+        var reward=store.Apply(visit,RacialSkills.Reward(saved,rules,1,false)!,221).Current;
+        Assert(reward.State.Xp==5 && RacialSkills.Resource(reward.State)>RacialSkills.Resource(spent.State));
+        if(race.Id=="slime") Assert(reward.State.Attributes["abs_1"]==1);
+    });
+}
+Test("Selección: caducidad exacta, revocación de permiso y aislamiento", () =>
+{
+    using var store=new ProfileStore(Db()); var p=Join(store,Player());
+    var a=new Session(p.AccountId,1); var b=new Session(p.AccountId,2);
+    var choices=new RaceChoices();
+    Assert(!choices.Select(a,p,"slime",false,0));
+    Assert(choices.Select(a,p,"slime",true,0));
+    Assert(choices.Confirm(b,p,true,10)==null && choices.Confirm(a,p,false,20)==null);
+    Assert(choices.Select(a,p,"humano",false,100));
+    Assert(choices.Confirm(a,p,false,60100)==null);
+    Assert(choices.Select(a,p,"humano",false,70000));
+    choices.Cancel(a);
+    Assert(choices.Confirm(a,p,false,70001)==null);
+});
+Test("Combate: daño efectivo, dos atacantes, baja única y repetición", () =>
+{
+    var ledger=new CombatLedger();
+    var a=new HitEvidence(1,1,50,ledger.NextSequence(),20,8,true,true,true);
+    Assert(ledger.Accept(a,1,false,false)?.Damage==12);
+    Assert(ledger.Accept(a,1,false,false)==null);
+    var b=a with { Account=2,Generation=3,Sequence=ledger.NextSequence(),Before=8,After=0 };
+    var kill=ledger.Accept(b,1,true,false);
+    Assert(kill is { Kill:true, Damage:8, Actor.AccountId:2 });
+    Assert(ledger.Accept(b with { Sequence=ledger.NextSequence() },1,true,false)==null);
+    Assert(ledger.Accept(b with { Spawn=51,Sequence=ledger.NextSequence(),Eligible=false },1,true,false)==null);
+    Assert(ledger.Accept(b with { Spawn=51,Sequence=ledger.NextSequence(),After=8 },1,false,false)==null);
+});
+Test("Cola racial: 20 bajas consecutivas sin revisión obsoleta", () =>
+{
+    var account=Player().Owner;
+    using var engine=new PlayerProfiles(new ProfileStore(Db()),_=>{});
+    var token=engine.Track(7,account,true)!.Value;
+    DrainQueue(engine);
+    var p=engine.Inspect(7,account)!.Value.Saved!;
+    Assert(engine.ApplyAsync(7,token,Races.Choose(p,"slime",true,rules)).GetAwaiter().GetResult().Result==Commit.Saved);
+    for(int i=0;i<20;i++) Assert(engine.QueueChange(7,token,current=>RacialSkills.Reward(current,rules,1,false)));
+    DrainQueue(engine);
+    var result=engine.Inspect(7,account)!.Value.Saved!.State;
+    Assert(result.Xp==100 && RacialSkills.Resource(result)==100 && result.Attributes["abs_1"]==20);
+    engine.Close(7);
+    Assert(!engine.QueueChange(7,token,current=>RacialSkills.Reward(current,rules,1,false)));
+});
 Directory.Delete(root,true);
 Console.WriteLine($"Resultado | {total-failed}/{total} correctas | {failed} fallos");
 return failed == 0 ? 0 : 1;

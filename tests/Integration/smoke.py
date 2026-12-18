@@ -87,7 +87,7 @@ def run(lab, number, clients):
             raise RuntimeError(f"Sin respuesta a {pattern}\n{read()[-1500:]}")
         def command(action, expected):
             pos=len(read())
-            print("origins " + action, file=server.stdin, flush=True)
+            print(action[1:] if action.startswith("!") else "origins " + action, file=server.stdin, flush=True)
             result=wait(expected,pos)
             for line in result.splitlines():
                 if line.startswith(("ORIGINS","Simulación","Sesiones","Señales")):
@@ -122,7 +122,7 @@ def run(lab, number, clients):
                 time.sleep(.4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.5.0.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.6.0.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -179,13 +179,13 @@ def smoke(lab):
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists(), "configuración y SQLite creadas con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.5.0-dev .*observe")
+        cmd("estado","ORIGINS 0.6.0-dev .*observe")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v3" in before, "SSC activo y esquema 3")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.5.0-dev")
+            one.until("ORIGINS 0.6.0-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -222,7 +222,7 @@ def smoke(lab):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.5.0-dev")
+                    one.until("ORIGINS 0.6.0-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -241,7 +241,7 @@ def smoke(lab):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.5.0-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.6.0-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -276,6 +276,53 @@ def smoke(lab):
         check(old.read_bytes()==b"copia aislada de pruebas","archivo de observación de la fase 2 intacto")
     finally:
         dbcon.close()
+
+    # Real TShock, 10 cuentas nuevas, sin modificar directamente sus datos raciales.
+    races=("humano","vampiro","demonio","angel","elfo","no_muerto","licantropo","draconido","enano","slime")
+    with run(lab,4,clients) as (cmd,connect):
+        with connect("OriginsCuatro") as anchor:
+            anchor.command("/raza elegir slime")
+            anchor.until("Raza no disponible")
+            anchor.command("/raza confirmar")
+            anchor.until("No hay elección válida")
+            anchor.command("/raza elegir humano")
+            anchor.until("Usa /raza confirmar")
+            anchor.command("/raza cancelar")
+            anchor.until("Elección cancelada")
+            anchor.command("/raza confirmar")
+            anchor.until("No hay elección válida")
+            check(True,"exclusión de Slime sin permiso y cancelación de elección")
+            cmd("!group addperm default origins.race.slime origins.skill","Group default has been modified successfully")
+            for idx,race in enumerate(races):
+                name="OrigenRaza"+str(idx)
+                with connect(name) as player:
+                    player.command("/raza elegir "+race)
+                    player.until("Usa /raza confirmar")
+                    player.command("/raza confirmar")
+                    player.until("Raza confirmada: "+race)
+                    player.command("/perfil")
+                    player.until("Raza "+race+" | Nivel 1 | XP 0")
+                    player.command("/raza elegir humano")
+                    player.until("Raza no disponible")
+                    player.command("/habilidad")
+                    player.until("/habilidad usar")
+                    player.command("/habilidad usar")
+                    player.until("Habilidad enviada")
+                    player.command("/habilidad usar")
+                    player.until("Enfriamiento")
+                    aid=account(name)
+                    check(sql("select race from profile where account_id=?",(aid,))==[(race,)] and
+                          sql("select count(*) from ability where account_id=? and ready_utc>0",(aid,))==[(1,)],
+                          "raza "+race+": selección irreversible, habilidad y cooldown en SQLite")
+            with connect("OrigenRaza9") as slime:
+                slime.command("/perfil")
+                slime.until("Raza slime")
+                slime.until("Absorciones registradas: 0")
+                slime.command("/habilidad usar")
+                slime.until("Enfriamiento")
+                check(True,"Slime conserva identidad y enfriamiento al reconectar")
+    check(sql("select count(*) from profile where race!='sin_elegir'")==[(11,)],"diez nuevas razas más perfil histórico")
+    check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[],"integridad tras las fases 4 y 6")
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory(prefix="origins-") as tmp:

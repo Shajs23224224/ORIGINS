@@ -17,7 +17,18 @@ public sealed class OriginsPlugin : TerrariaPlugin
     public override string Author => "ORIGINS";
     public override Version Version => typeof(OriginsPlugin).Assembly.GetName().Version!;
     public override string Description => "Perfiles individuales y persistencia de ORIGINS";
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,(string Race,long Expires)> _choices = new();
+    private readonly RaceChoices _choices = new();
+    private readonly CombatLedger _combat = new();
+    private readonly object _combatGate = new();
+    private readonly Dictionary<int,(int Generation,int Type,long Spawn)> _spawns = [];
+    private long _spawnId;
+    [ThreadStatic] private static StrikeScope? _strike;
+    private sealed class StrikeScope(NPC npc) { public readonly NPC Npc=npc; public bool Killed; }
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _completed=new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int,Session> _tokens=new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,long> _lifeEpoch=new();
+    private long _epoch;
+    private long _validHits,_validKills,_buffs,_rewardRejected;
     private const string Permission = "origins.admin";
     private readonly Pulse _pulse = new(1000);
     private readonly object _life = new();
@@ -50,11 +61,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     hooks.Bind(() => Commands.ChatCommands.Add(alias), () => Commands.ChatCommands.Remove(alias));
                 }
                 else Info("El alias perfil está ocupado. Usa /origins perfil.");
-                foreach (var name in new[] { "raza", "razas" })
+                foreach (var name in new[] { "raza", "razas", "habilidad" })
                 {
                     if (Commands.ChatCommands.Any(c=>c.Names.Contains(name,StringComparer.OrdinalIgnoreCase)))
                         throw new InvalidOperationException("Comando ocupado: " + name);
-                    var raceCommand = new Command(name == "raza" ? RaceCommand : RaceList, name);
+                    var raceCommand = new Command(name == "raza" ? RaceCommand : name == "razas" ? RaceList : SkillCommand, name);
                     hooks.Bind(()=>Commands.ChatCommands.Add(raceCommand),()=>Commands.ChatCommands.Remove(raceCommand));
                 }
                 hooks.Bind(() => ServerApi.Hooks.GamePostInitialize.Register(this, WorldReady),
@@ -63,6 +74,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                            () => ServerApi.Hooks.GameUpdate.Deregister(this, Update));
                 hooks.Bind(() => ServerApi.Hooks.ServerLeave.Register(this, Leave),
                            () => ServerApi.Hooks.ServerLeave.Deregister(this, Leave));
+                hooks.Bind(() => OTAPI.HookEvents.Terraria.NPC.StrikeNPC += EngineStrike,
+                           () => OTAPI.HookEvents.Terraria.NPC.StrikeNPC -= EngineStrike);
                 hooks.Bind(() => ServerApi.Hooks.NpcKilled.Register(this, Killed),
                            () => ServerApi.Hooks.NpcKilled.Deregister(this, Killed));
                 hooks.Bind(() => PlayerHooks.PlayerPostLogin += Login, () => PlayerHooks.PlayerPostLogin -= Login);
@@ -77,7 +90,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 try
                 {
                     core.Load(true);
-                    Info("Perfiles activos | SQLite v3 | 9 eventos | efectos raciales en observe.");
+                    Info("Perfiles activos | SQLite v3 | combate observado | habilidades explícitas con permiso.");
                 }
                 catch (Exception e)
                 {
@@ -120,7 +133,10 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private void Update(EventArgs args)
     {
         var core = _core;
-        if (core?.Config == null || !_worldReady || !_pulse.Due(Environment.TickCount64)) return;
+        if (core?.Config == null || !_worldReady) return;
+        while (_completed.TryDequeue(out var finish))
+            try { finish(); } catch(Exception e) { core.Mark(Signal.Fault); Error("resultado racial",e); }
+        if (!_pulse.Due(Environment.TickCount64)) return;
         _day = Main.dayTime;
         _ssc = Main.ServerSideCharacter;
         // Reincorpora cuentas presentes tras recuperar un arranque suspendido.
@@ -128,7 +144,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         foreach (var player in Host.Players)
         {
             if (player is { IsLoggedIn: true, RealPlayer: true, Active: true } && player.Account != null)
-                core.Profiles?.Track(player.Index, Identity(player), Living(player));
+                Track(core,player);
         }
         core.Mark(Signal.Pulse);
     }
@@ -139,8 +155,25 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if (core?.Config == null) return;
         var player = e.Player;
         if (player?.Account == null || !player.IsLoggedIn || !player.RealPlayer) return;
-        core.Profiles?.Track(player.Index, Identity(player), Living(player));
+        Track(core,player);
         core.Mark(Signal.Login);
+    }
+
+    private void Track(Runtime core,TSPlayer player)
+    {
+        var token=core.Profiles?.Track(player.Index,Identity(player),Living(player));
+        if(token is { } t)
+        {
+            if(_tokens.TryGetValue(player.Index,out var old) && old!=t)
+            { _choices.Cancel(old); _lifeEpoch.TryRemove(old,out _); }
+            _tokens[player.Index]=t;
+            _lifeEpoch.TryAdd(t,Interlocked.Increment(ref _epoch));
+        }
+    }
+    private void InvalidateLife(int slot)
+    {
+        if(_tokens.TryGetValue(slot,out var token))
+        { _choices.Cancel(token); _lifeEpoch[token]=Interlocked.Increment(ref _epoch); }
     }
 
     private void Logout(PlayerLogoutEventArgs e) => ExitSlot(e.Player.Index, Signal.Logout);
@@ -150,6 +183,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     {
         var core = _core;
         if (core == null) return;
+        if(_tokens.TryRemove(slot,out var token)) { _choices.Cancel(token); _lifeEpoch.TryRemove(token,out _); }
         core.Profiles?.Close(slot);
         if (core.Config != null) core.Mark(reason);
     }
@@ -160,13 +194,13 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if (core?.Config != null) core.Mark(signal);
     }
 
-    // Son señales recibidas. No se asigna daño, curación ni XP a partir de estos eventos.
+    // Los paquetes son telemetría; las recompensas requieren evidencia del motor.
     private void Strike(object? sender, GetDataHandlers.NPCStrikeEventArgs args) => Count(Signal.Strike);
     private void Death(object? sender, GetDataHandlers.KillMeEventArgs args)
     {
         Count(Signal.Death);
         if (args.Player.Account is { } account && args.PlayerId == args.Player.Index)
-            _core?.Profiles?.Life(args.Player.Index, account.ID, false);
+        { InvalidateLife(args.Player.Index); _core?.Profiles?.Life(args.Player.Index, account.ID, false); }
     }
     private void Spawn(object? sender, GetDataHandlers.SpawnEventArgs args)
     {
@@ -174,7 +208,89 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if (args.Player.Account is { } account && args.PlayerId == args.Player.Index && args.RespawnTimer == 0)
             _core?.Profiles?.Life(args.Player.Index, account.ID, true);
     }
-    private void Killed(NpcKilledEventArgs args) => Count(Signal.NpcKilled);
+    private void Killed(NpcKilledEventArgs args)
+    {
+        Count(Signal.NpcKilled);
+        if(_strike is { } scope && ReferenceEquals(scope.Npc,args.npc)) scope.Killed=true;
+    }
+
+    private long SpawnKey(NPC npc)
+    {
+        lock(_combatGate)
+        {
+            if(_spawns.TryGetValue(npc.whoAmI,out var prev))
+            {
+                if(prev.Generation==npc.generation && prev.Type==npc.type) return prev.Spawn;
+                _combat.Retire(prev.Spawn);
+            }
+            long id=checked(++_spawnId);
+            _spawns[npc.whoAmI]=(npc.generation,npc.type,id);
+            return id;
+        }
+    }
+
+    // OTAPI invoca este evento antes del método de Terraria. Ejecutar el original exactamente
+    // una vez, conservando su retorno y midiendo HP efectivo. No tocar golpes ajenos o cancelados.
+    private void EngineStrike(NPC npc,OTAPI.HookEvents.Terraria.NPC.StrikeNPCEventArgs args)
+    {
+        var core=_core;
+        if(!args.ContinueExecution || core?.Config is not { } rules || !_worldReady ||
+           args.entity is not Player actor || actor.whoAmI<0 || actor.whoAmI>=Host.Players.Length ||
+           Host.Players[actor.whoAmI] is not { IsLoggedIn:true, RealPlayer:true, Active:true } player ||
+           player.Account==null || !ReferenceEquals(actor,player.TPlayer) || !Living(player) ||
+           !Main.ServerSideCharacter || actor.hostile || !npc.active || npc.life<=0 || npc.friendly || npc.townNPC ||
+           npc.dontTakeDamage || npc.SpawnedFromStatue || npc.realLife>=0 || npc.lifeMax<5 ||
+           args.Damage<=0 || args.Damage>5000 || _strike!=null) return;
+        double dx=actor.position.X-npc.position.X,dy=actor.position.Y-npc.position.Y;
+        if(dx*dx+dy*dy>1600d*1600d || !double.IsFinite(dx+dy)) return;
+        var view=core.Profiles?.Inspect(player.Index,Identity(player));
+        if(view is not { Error:false,Saved:{ } saved } || !Races.Known(saved.State.Race)) return;
+        long spawn=SpawnKey(npc); int before=npc.life,type=npc.type; bool boss=npc.boss;
+        var scope=new StrikeScope(npc);
+        args.ContinueExecution=false; _strike=scope;
+        try { args.HookReturnValue=args.OriginalMethod(args.Damage,args.knockBack,args.hitDirection,args.crit,args.fromNet,args.entity); }
+        finally { _strike=null; }
+        // Transformaciones/reciclado deben descartarse. Las bajas se confirman por el hook NpcKilled.
+        if(npc.type!=type || (!scope.Killed && !npc.active)) return;
+        var evidence=new HitEvidence(saved.AccountId,view.Value.Session.Generation,spawn,_combat.NextSequence(),
+            before,Math.Max(0,npc.life),true,true,true);
+        var hit=_combat.Accept(evidence,type,scope.Killed,boss);
+        if(hit is not { } applied) return;
+        Interlocked.Increment(ref _validHits);
+        if(!applied.Kill) return;
+        Interlocked.Increment(ref _validKills);
+        if(core.Profiles?.QueueChange(player.Index,view.Value.Session,current=>RacialSkills.Reward(current,rules,type,boss))!=true)
+            Interlocked.Increment(ref _rewardRejected);
+    }
+
+    // Nunca ejecutar operaciones de Terraria desde el escritor SQLite.
+    private void Submit(TSPlayer player,Session token,Change change,Action<TSPlayer,Receipt>? confirmed)
+    {
+        var profiles=_core?.Profiles;
+        if(profiles==null || player.Account==null) return;
+        int slot=player.Index;
+        long epoch=_lifeEpoch.GetValueOrDefault(token,0);
+        try
+        {
+            var task=profiles.ApplyAsync(slot,token,change);
+            _=task.ContinueWith(t=>
+            {
+                if(t.IsFaulted) { _=t.Exception; return; }
+                if(t.IsCanceled || confirmed==null) return;
+                var receipt=t.Result;
+                _completed.Enqueue(()=>
+                {
+                    if(Host.Players[slot] is not { IsLoggedIn:true, Active:true } current ||
+                        !ReferenceEquals(current,player) || current.Account==null ||
+                        profiles.Inspect(slot,Identity(current))?.Session!=token ||
+                        _lifeEpoch.GetValueOrDefault(token,-1)!=epoch) return;
+                    if(receipt.Result==Commit.Saved) confirmed(current,receipt);
+                    else current.SendErrorMessage("El cambio no se confirmó. Consulta /perfil.");
+                });
+            },TaskScheduler.Default);
+        }
+        catch(InvalidOperationException) { if(confirmed!=null) player.SendErrorMessage("Perfil ocupado. Intenta nuevamente."); }
+    }
 
     private static Account Identity(TSPlayer p) => new(p.Account.ID, p.Account.Registered ?? "");
     private static bool Living(TSPlayer p) => p.Active && !p.Dead && !p.TPlayer.dead;
@@ -183,38 +299,81 @@ public sealed class OriginsPlugin : TerrariaPlugin
 
     private void RaceList(CommandArgs args)
     {
-        foreach (var race in Races.Public) args.Player.SendInfoMessage($"{race.Key}: {race.Value}");
-        if (args.Player.HasPermission("origins.race.slime")) args.Player.SendInfoMessage("slime: Biomasa");
+        foreach (var race in Races.All.Values)
+            if(!race.Secret || args.Player.HasPermission("origins.race.slime"))
+                args.Player.SendInfoMessage($"{race.Id}: {race.Resource} | {race.Description}");
     }
 
     private void RaceCommand(CommandArgs args)
     {
-        var p = args.Player;
-        var profiles = _core?.Profiles;
-        if (!p.RealPlayer || !p.IsLoggedIn || p.Account == null || profiles == null) { p.SendErrorMessage("Inicia sesión."); return; }
-        var view = profiles.Inspect(p.Index,Identity(p));
-        if (view is not { Error:false, Saved: { } profile }) { p.SendErrorMessage("Perfil no disponible."); return; }
-        var token = view.Value.Session;
-        var now = Environment.TickCount64;
-        foreach (var item in _choices) if(item.Value.Expires <= now) _choices.TryRemove(item.Key,out _);
-        var action = args.Parameters.FirstOrDefault()?.ToLowerInvariant();
-        if(action == "cancelar") { _choices.TryRemove(token,out _); p.SendInfoMessage("Elección cancelada."); return; }
-        if(action == "elegir" && args.Parameters.Count == 2)
+        var p=args.Player;
+        var core=_core;
+        var action=args.Parameters.FirstOrDefault()?.ToLowerInvariant();
+        bool secret=p.HasPermission("origins.race.slime");
+        if(action=="info" && args.Parameters.Count==2 && Races.Allowed(Races.Normalize(args.Parameters[1]),secret))
         {
-            var code = args.Parameters[1].ToLowerInvariant();
-            if(profile.State.Race != "sin_elegir" || !Races.Known(code) || (code=="slime" && !p.HasPermission("origins.race.slime"))) { p.SendErrorMessage("Raza no disponible."); return; }
-            _choices[token]=(code,now+60000); p.SendInfoMessage("Usa /raza confirmar en 60 segundos: " + code); return;
+            var spec=Races.All[Races.Normalize(args.Parameters[1])];
+            p.SendInfoMessage($"{spec.Name}: {spec.Description} | {spec.Resource} | {spec.SkillName}"); return;
         }
-        if(action == "confirmar" && args.Parameters.Count == 1)
+        if(!p.RealPlayer || !p.IsLoggedIn || p.Account==null || core?.Config is not { } rules || core.Profiles==null)
+        { p.SendErrorMessage("Inicia sesión."); return; }
+        var view=core.Profiles.Inspect(p.Index,Identity(p));
+        if(view is not { Error:false,Saved:{ } profile }) { p.SendErrorMessage("Perfil no disponible."); return; }
+        var token=view.Value.Session; var now=Environment.TickCount64;
+        if(action=="cancelar" && args.Parameters.Count==1)
+        { _choices.Cancel(token); p.SendInfoMessage("Elección cancelada."); return; }
+        if(action=="elegir" && args.Parameters.Count==2)
         {
-            if(!_choices.TryRemove(token,out var choice) || choice.Expires<=now || profile.State.Race!="sin_elegir" || (choice.Race=="slime" && !p.HasPermission("origins.race.slime"))) { p.SendErrorMessage("No hay elección válida."); return; }
-            try { var task = profiles.ApplyAsync(p.Index,token,Races.Choose(profile,choice.Race));
-                _ = task.ContinueWith(t=> { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
-                p.SendInfoMessage("Guardado solicitado. Comprueba /perfil."); }
-            catch(InvalidOperationException) { p.SendErrorMessage("Perfil ocupado. Intenta elegir de nuevo."); }
+            string code=Races.Normalize(args.Parameters[1]);
+            if(!Living(p)||!_choices.Select(token,profile,code,secret,now))
+            { p.SendErrorMessage("Raza no disponible."); return; }
+            p.SendInfoMessage("Usa /raza confirmar en 60 segundos: "+code); return;
+        }
+        if(action=="confirmar" && args.Parameters.Count==1)
+        {
+            var code=_choices.Confirm(token,profile,secret,now);
+            if(code==null || !Living(p)) { p.SendErrorMessage("No hay elección válida."); return; }
+            Submit(p,token,Races.Choose(profile,code,secret,rules),(current,receipt)=>
+                current.SendSuccessMessage("Raza confirmada: "+receipt.Current.State.Race));
             return;
         }
-        ShowProfile(args);
+        if(args.Parameters.Count==0) ShowProfile(args);
+        else p.SendInfoMessage("Uso: /razas, /raza info <raza>, /raza elegir <raza>, /raza confirmar, /raza cancelar");
+    }
+
+    private void SkillCommand(CommandArgs args)
+    {
+        var p=args.Player; var core=_core;
+        if(!p.RealPlayer || !p.IsLoggedIn || p.Account==null || core?.Config is not { } rules || core.Profiles==null)
+        { p.SendErrorMessage("Inicia sesión."); return; }
+        var view=core.Profiles.Inspect(p.Index,Identity(p));
+        if(view is not { Error:false,Saved:{ } profile } || !Races.All.TryGetValue(profile.State.Race,out var race))
+        { p.SendErrorMessage("Elige una raza primero."); return; }
+        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var terms=RacialSkills.Terms(race,rules);
+        if(args.Parameters.Count==0)
+        {
+            long ready=profile.State.Abilities.GetValueOrDefault(race.Skill,new Skill(1,0)).ReadyUtc;
+            p.SendInfoMessage($"{race.SkillName} | {race.Resource} {RacialSkills.Resource(profile.State)}/100 | coste {terms.Cost} | espera {Math.Max(0,ready-now)}s | /habilidad usar");
+            return;
+        }
+        if(args.Parameters.Count!=1 || args.Parameters[0]!="usar") { p.SendErrorMessage("Uso: /habilidad usar."); return; }
+        if(!p.HasPermission("origins.skill") || !Main.ServerSideCharacter || p.TPlayer.hostile)
+        { p.SendErrorMessage("Habilidad requiere origins.skill, SSC y PvP desactivado."); return; }
+        if((DateTime.UtcNow-p.LastThreat).TotalSeconds<5)
+        { p.SendErrorMessage("TShock bloquea temporalmente habilidades."); return; }
+        var (change,reason)=RacialSkills.Activate(profile,rules,now,Living(p));
+        if(change==null) { p.SendErrorMessage(reason); return; }
+        Submit(p,view.Value.Session,change,(current,receipt)=>
+        {
+            if(!Living(current) || current.TPlayer.hostile || !current.HasPermission("origins.skill") || !Main.ServerSideCharacter)
+            { current.SendErrorMessage("Estado cambiado; gasto confirmado, efecto cancelado."); return; }
+            if((DateTime.UtcNow-current.LastThreat).TotalSeconds<5)
+            { current.SendErrorMessage("Gasto confirmado; efecto bloqueado temporalmente por TShock."); return; }
+            current.SetBuff(race.Buff,checked(terms.Duration*60));
+            Interlocked.Increment(ref _buffs);
+            current.SendSuccessMessage($"Habilidad enviada: {race.SkillName} | {race.Resource} {RacialSkills.Resource(receipt.Current.State)}/100");
+        });
     }
 
     private void ShowProfile(CommandArgs args)
@@ -253,7 +412,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
         p.SendInfoMessage($"ORIGINS | Raza {race} | Nivel {state.Level} | XP {state.Xp}");
         p.SendInfoMessage($"Etapa {state.Stage} | Puntos libres {state.FreePoints} | Atributos {state.Attributes.Values.Sum(x=>(long)x)} | Habilidades {state.Abilities.Count}");
         if (state.Race != "sin_elegir")
+            {
             p.SendInfoMessage($"Sangre {state.Blood} | Determinación {state.Determination}");
+            if(Races.All.TryGetValue(state.Race,out var spec))
+                p.SendInfoMessage($"{spec.Resource}: {RacialSkills.Resource(state)}/100 | {spec.SkillName}");
+            if(state.Race=="slime") p.SendInfoMessage($"Absorciones registradas: {state.Attributes.Where(x=>x.Key.StartsWith("abs_",StringComparison.Ordinal)).Sum(x=>(long)x.Value)}");
+        }
         p.SendInfoMessage($"Visitas {profile.Visits} | Conectado {Duration(view.Connected)} | Con vida {Duration(view.Alive)}");
     }
 
@@ -271,7 +435,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.5.0-dev | {(config != null ? "observe" : "suspendido")} | fases 4–5 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.6.0-dev | {(config != null ? "observe" : "suspendido")} | fases 4–6 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
@@ -292,6 +456,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     p.SendInfoMessage($"ORIGINS | modo {config?.Mode ?? "suspendido"} | SQLite {(config == null ? "pendiente" : "v" + Database.Version)} | SSC {(_ssc ? "activo" : "inactivo")} | mundo {(!_worldReady ? "cargando" : _day ? "día" : "noche")}");
                     p.SendInfoMessage($"Sesiones {core.Profiles?.Count ?? 0} | entradas {core.Read(Signal.Login)} | logout {core.Read(Signal.Logout)} | salidas {core.Read(Signal.Leave)} | pulsos {core.Read(Signal.Pulse)}");
                     p.SendInfoMessage($"Señales | apariciones {core.Read(Signal.Spawn)} | muertes {core.Read(Signal.Death)} | golpes {core.Read(Signal.Strike)} | bajas NPC {core.Read(Signal.NpcKilled)} | errores {core.Read(Signal.Fault)}");
+                    p.SendInfoMessage($"Combate validado {Interlocked.Read(ref _validHits)} | bajas verificadas {Interlocked.Read(ref _validKills)} | habilidades enviadas {Interlocked.Read(ref _buffs)} | cola rechazada {Interlocked.Read(ref _rewardRejected)}");
                     if (core.Profiles is { } profiles)
                         p.SendInfoMessage($"Perfiles cargados {profiles.Loaded} | guardados {profiles.Saves} | cola {profiles.Waiting} | fallos de datos {profiles.Failures}");
                     break;
@@ -335,6 +500,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 _subscriptions?.Dispose();
                 _subscriptions = null;
                 core?.Dispose();
+                _choices.Clear(); _tokens.Clear(); _lifeEpoch.Clear();
+                while(_completed.TryDequeue(out _)) {}
                 _worldReady = false;
                 if (core != null) Info("Cierre completado. Eventos y comando retirados.");
             }
