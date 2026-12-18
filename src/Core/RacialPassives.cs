@@ -11,7 +11,7 @@ internal static class RacialPassives
         if(p.Race=="vampiro") return rules.Stages.Last(s=>s.Xp<=p.Xp).Id;
         return p.Xp>=15000?"maestro":p.Xp>=5000?"despertado":p.Xp>=1000?"evolucionado":"inicial";
     }
-    public static int Rate(Progress p,Rules rules,int hp,int max,bool day,bool active)
+    public static int Rate(Progress p,Rules rules,int hp,int max,bool day,bool active,LunarEvent lunar=LunarEvent.None)
     {
         if(max<=0||hp<=0||hp>=max||RacialSkills.Resource(p)<=0) return 0;
         var critical=100L*hp<=25L*max;
@@ -27,7 +27,12 @@ internal static class RacialPassives
             "slime" =>Math.Min(400,100+25*bonus+20*p.Attributes.Keys.Count(k=>k.StartsWith("abs_",StringComparison.Ordinal))),
             _=>0
         };
-        if(p.Race=="vampiro"&&active) rate+=rules.Frenzy.BonusBps;
+        if(p.Race=="vampiro")
+        {
+            if(active) rate+=rules.Frenzy.BonusBps;
+            var lunarBonus=LunarHeritage.Calculate(p.Evolution.LunarNights,lunar);
+            rate=(int)Math.Round((rate+lunarBonus.DrainBps)*lunarBonus.DrainMultiplier);
+        }
         return Math.Clamp(rate,0,10000);
     }
     public static int KillHeal(Progress p,bool boss,bool day,int hp,int max)
@@ -43,13 +48,13 @@ internal static class RacialPassives
             _=>0
         };
     }
-    public static (int Hp,int Seconds) Recovery(Progress p,Rules rules,bool day,bool forest,bool active)
+    public static (int Hp,int Seconds) Recovery(Progress p,Rules rules,bool day,bool forest,bool active,LunarEvent lunar=LunarEvent.None)
     {
         if(RacialSkills.Resource(p)<=0) return default;
         int bonus=AbilityCatalog.PassiveBonus(p);
         return p.Race switch
         {
-            "vampiro" when !day=>(rules.Night.Heal,rules.Night.PeriodSeconds),
+            "vampiro" when !day=>((int)Math.Max(1,Math.Round(rules.Night.Heal*LunarHeritage.Calculate(p.Evolution.LunarNights,lunar).Regeneration)),rules.Night.PeriodSeconds),
             "angel" when day=>((active?2:1)+bonus,5),
             "elfo" when forest=>((active?2:1)+bonus,6),
             "no_muerto" when !day=>((active?2:1)+bonus,6),
