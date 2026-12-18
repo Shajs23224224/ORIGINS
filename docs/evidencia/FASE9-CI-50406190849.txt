@@ -1,0 +1,321 @@
+2026-12-18T22:58:57.1148390Z OK 01 | Cinco ataques de 10 al 2 % entregan un punto
+2026-12-18T22:58:57.1149020Z OK 02 | 100 al 2 % da 2 HP
+2026-12-18T22:58:57.1149587Z OK 03 | Límite crítico inclusivo
+2026-12-18T22:58:57.1149971Z OK 04 | Sobreimpacto limitado a los 8 HP restantes del enemigo
+2026-12-18T22:58:57.1150913Z OK 05 | A 399/400 HP solo se solicita un punto y se limpia el resto
+2026-12-18T22:58:57.1151355Z OK 06 | Frenesí con 4 puntos del cupo ya consumidos
+2026-12-18T22:58:57.1151743Z OK 07 | Sin sangre, muerto, a vida completa o sin cupo
+2026-12-18T22:58:57.2393794Z OK 08 | Rechaza entradas negativas y tasas imposibles
+2026-12-18T22:58:57.2394266Z OK 09 | Aritmética de 64 bits
+2026-12-18T22:58:57.2448983Z OK 10 | 10 000 combinaciones deterministas comparadas con decimal
+2026-12-18T22:58:57.2452735Z OK 11 | Configuración incrustada
+2026-12-18T22:58:57.2891702Z OK 12 | Modo activo no admitido
+2026-12-18T22:58:57.2959907Z OK 13 | Parámetro desconocido
+2026-12-18T22:58:57.2961948Z OK 14 | Falta la tasa base
+2026-12-18T22:58:57.2963879Z OK 15 | Etapa nula
+2026-12-18T22:58:57.2964776Z OK 16 | Umbrales de XP repetidos
+2026-12-18T22:58:57.2966556Z OK 17 | ID de etapa repetido
+2026-12-18T22:58:57.2968057Z OK 18 | Tasa fuera del límite
+2026-12-18T22:58:57.2970112Z OK 19 | PvP deshabilitado
+2026-12-18T22:58:57.2971218Z OK 20 | Coste mayor que la reserva
+2026-12-18T22:58:57.2972184Z OK 21 | Intervalo de regeneración nulo
+2026-12-18T22:58:57.2980306Z OK 22 | Sección nula
+2026-12-18T22:58:57.2980524Z OK 23 | Claves JSON duplicadas
+2026-12-18T22:58:57.2991624Z OK 24 | Archivo truncado de un byte
+2026-12-18T22:58:57.3374696Z OK 25 | Configuración superior a 64 KiB
+2026-12-18T22:58:58.0963687Z OK 26 | Arranque, recarga válida, rechazo y conservación en memoria
+2026-12-18T22:58:58.1130407Z OK 27 | Un arranque con archivo roto suspende y permite recuperar
+2026-12-18T22:58:58.1147021Z OK 28 | No duplica sesiones ni recicla identidades
+2026-12-18T22:58:58.1147513Z OK 29 | Reemplazo de cuenta en la misma ranura
+2026-12-18T22:58:58.1155675Z OK 30 | Pulsos con pausa y sin ráfaga de recuperación
+2026-12-18T22:58:58.1155960Z OK 31 | Baja inversa, idempotente y tolerante a fallo de un evento
+2026-12-18T22:58:58.1339008Z OK 32 | SQLite arranque repetible y sin filas de jugadores
+2026-12-18T22:58:58.1903567Z OK 33 | Migración 1 a 5 conserva perfil, habilidad y mutación
+2026-12-18T22:58:58.2141536Z OK 34 | Migración inválida revierte y preserva versión y dato original
+2026-12-18T22:58:58.2381526Z OK 35 | Base ajena sin versión se conserva
+2026-12-18T22:58:58.2936007Z OK 36 | Base futura y esquema alterado rechazados
+2026-12-18T22:58:58.3519020Z OK 37 | Integridad referencial, unicidad y límites de sangre en v5
+2026-12-18T22:58:59.4481350Z OK 38 | Esquema 2 a 5 preserva sangre, acumulado, habilidad y revisión
+2026-12-18T22:58:59.8667592Z OK 39 | Ficha inicial neutral, sin XP, puntos, sangre, atributos ni habilidades
+2026-12-18T22:58:59.9379191Z OK 40 | Repetición y atraso de una escritura no duplican reloj ni visitas
+2026-12-18T22:58:59.9478363Z OK 41 | Reconexión inmediata conserva fracciones sin contabilizar tiempo fuera de línea
+2026-12-18T22:58:59.9551152Z OK 42 | Un ID reutilizado con registro diferente no recibe el perfil anterior
+2026-12-18T22:58:59.9648401Z OK 43 | Se rechazan tiempos negativos y tiempo vivo imposible
+2026-12-18T22:59:00.1608179Z OK 44 | Recuperación de ficha completa tras cerrar y reabrir SQLite
+2026-12-18T22:59:00.1699626Z OK 45 | Reintento idéntico aplica una sola vez y una colisión de clave devuelve conflicto
+2026-12-18T22:59:00.1822595Z OK 46 | Una revisión antigua no pisa progreso más reciente
+2026-12-18T22:59:00.1902372Z OK 47 | Una habilidad inválida revierte toda la operación y su revisión
+2026-12-18T22:59:00.2028359Z OK 48 | Guardado automático a los 30 s y distinción entre tiempo vivo y conectado
+2026-12-18T22:59:00.2117693Z OK 49 | Dos conexiones de la misma cuenta no duplican crédito ni leen por otra ranura
+2026-12-18T22:59:00.2224146Z OK 50 | Una generación antigua no puede aplicar cambios tras reconectar
+2026-12-18T22:59:00.2377793Z OK 51 | La cola confirma progreso completo y no se mezcla entre dos cuentas
+2026-12-18T22:59:00.3440597Z OK 52 | Reutilización rápida de ranura y vaciado al cerrar sin pérdidas
+2026-12-18T22:59:00.3865551Z OK 53 | Persistencia al descargar el plugin con perfiles conectados
+2026-12-18T22:59:01.4462589Z OK 54 | Bloqueo transitorio de SQLite aísla el perfil y permite reintentar
+2026-12-18T22:59:01.4568999Z OK 55 | El reloj parcial no concede ni consume sangre en observación
+2026-12-18T22:59:01.4579082Z OK 56 | Catálogo: nueve públicas y Slime con permiso
+2026-12-18T22:59:01.4939795Z OK 57 | Fases 4 y 6: elección y habilidad persistentes de humano
+2026-12-18T22:59:01.5064390Z OK 58 | Fases 4 y 6: elección y habilidad persistentes de vampiro
+2026-12-18T22:59:01.5189686Z OK 59 | Fases 4 y 6: elección y habilidad persistentes de demonio
+2026-12-18T22:59:01.5312487Z OK 60 | Fases 4 y 6: elección y habilidad persistentes de angel
+2026-12-18T22:59:01.5429985Z OK 61 | Fases 4 y 6: elección y habilidad persistentes de elfo
+2026-12-18T22:59:01.5549101Z OK 62 | Fases 4 y 6: elección y habilidad persistentes de no_muerto
+2026-12-18T22:59:01.5668225Z OK 63 | Fases 4 y 6: elección y habilidad persistentes de licantropo
+2026-12-18T22:59:01.5782124Z OK 64 | Fases 4 y 6: elección y habilidad persistentes de draconido
+2026-12-18T22:59:01.6068605Z OK 65 | Fases 4 y 6: elección y habilidad persistentes de enano
+2026-12-18T22:59:01.6184712Z OK 66 | Fases 4 y 6: elección y habilidad persistentes de slime
+2026-12-18T22:59:01.6257774Z OK 67 | Selección: caducidad exacta, revocación de permiso y aislamiento
+2026-12-18T22:59:01.6277159Z OK 68 | Combate: daño efectivo, dos atacantes, baja única y repetición
+2026-12-18T22:59:01.6646260Z OK 69 | Cola racial: 20 bajas consecutivas sin revisión obsoleta
+2026-12-18T22:59:01.6649391Z OK 70 | Fase 6 habilitación activa requiere opción explícita
+2026-12-18T22:59:01.6658605Z OK 71 | Curación: cinco impactos fraccionarios, confirmación exacta y sin duplicar
+2026-12-18T22:59:01.6660170Z OK 72 | Curación: presupuesto móvil compartido por impacto y pulso
+2026-12-18T22:59:01.6662008Z OK 73 | Curación incierta: daño simultáneo, timeout, cambio máximo, bloqueo
+2026-12-18T22:59:01.6663035Z OK 74 | Pulsos omiten retraso, se reinician y Frenesí expira
+2026-12-18T22:59:01.6759900Z OK 75 | Pasivas diferenciadas, etapa y adaptación de Slime acotada
+2026-12-18T22:59:01.6972567Z OK 76 | Migración 3 a 5 sin cobrar tiempo histórico de observación
+2026-12-18T22:59:01.7098440Z OK 77 | Sangre: límite de minuto, acumulado y repetición idempotente
+2026-12-18T22:59:01.7216946Z OK 78 | Sangre: resto persistente tras reconexión; no cobra tiempo desconectado
+2026-12-18T22:59:01.7348775Z OK 79 | Sangre: atómica, nunca negativa, sin revisión nueva a cero
+2026-12-18T22:59:01.7447689Z OK 80 | Sangre: rechaza muestra inválida y raza no vampírica sin alterar reloj
+2026-12-18T22:59:01.7560318Z OK 81 | Reloj vivo activo excluye observación, muerte y tiempo anterior a elegir
+2026-12-18T22:59:01.7983561Z OK 82 | Reloj en producción conserva los recursos de las otras nueve razas
+2026-12-18T22:59:01.8078070Z OK 83 | Frenesí, etapas y drenaje: balance exacto y restablecimiento de pulso
+2026-12-18T22:59:01.8101356Z OK 84 | Catálogo de fase 8: tres habilidades por raza, IDs únicos y límites
+2026-12-18T22:59:01.8282676Z OK 85 | Fase 8: aprendizaje, rangos, requisitos y cooldown de humano
+2026-12-18T22:59:01.8422949Z OK 86 | Fase 8: aprendizaje, rangos, requisitos y cooldown de vampiro
+2026-12-18T22:59:01.8597407Z OK 87 | Fase 8: aprendizaje, rangos, requisitos y cooldown de demonio
+2026-12-18T22:59:01.8768015Z OK 88 | Fase 8: aprendizaje, rangos, requisitos y cooldown de angel
+2026-12-18T22:59:01.8937723Z OK 89 | Fase 8: aprendizaje, rangos, requisitos y cooldown de elfo
+2026-12-18T22:59:01.9157408Z OK 90 | Fase 8: aprendizaje, rangos, requisitos y cooldown de no_muerto
+2026-12-18T22:59:01.9328413Z OK 91 | Fase 8: aprendizaje, rangos, requisitos y cooldown de licantropo
+2026-12-18T22:59:01.9508580Z OK 92 | Fase 8: aprendizaje, rangos, requisitos y cooldown de draconido
+2026-12-18T22:59:01.9919963Z OK 93 | Fase 8: aprendizaje, rangos, requisitos y cooldown de enano
+2026-12-18T22:59:02.0087714Z OK 94 | Fase 8: aprendizaje, rangos, requisitos y cooldown de slime
+2026-12-18T22:59:02.0167998Z OK 95 | Fase 8: aislamiento entre razas, puntos y estados
+2026-12-18T22:59:02.0173104Z OK 96 | Fase 8: máximo un efecto, reserva exclusiva, expiración y cancelación por vida
+2026-12-18T22:59:02.0249311Z OK 97 | Fase 8: subida de rango no reinicia cooldown
+2026-12-18T22:59:02.0319488Z OK 98 | Fase 8: cada pasiva mejorable aumenta su efecto real conservando las condiciones
+2026-12-18T22:59:02.0561910Z OK 99 | Migración 4 a 5 conserva datos y no inventa progreso histórico
+2026-12-18T22:59:02.0565567Z OK 100 | XP: clasificación por vida máxima, jefes completos y valores originales propuestos
+2026-12-18T22:59:02.0567691Z OK 101 | Los Gemelos solo culminan una vez y no al desaparecer el otro
+2026-12-18T22:59:02.0645580Z OK 102 | Experiencia: 100 niveles, ascensos múltiples, sin devaluar perfiles, saturación
+2026-12-18T22:59:02.0808526Z OK 103 | Fase 9: rango, rama permanente, misión y EXP real de humano
+2026-12-18T22:59:02.0945380Z OK 104 | Fase 9: rango, rama permanente, misión y EXP real de vampiro
+2026-12-18T22:59:02.1084547Z OK 105 | Fase 9: rango, rama permanente, misión y EXP real de demonio
+2026-12-18T22:59:02.1265256Z OK 106 | Fase 9: rango, rama permanente, misión y EXP real de angel
+2026-12-18T22:59:02.1405219Z OK 107 | Fase 9: rango, rama permanente, misión y EXP real de elfo
+2026-12-18T22:59:02.1538908Z OK 108 | Fase 9: rango, rama permanente, misión y EXP real de no_muerto
+2026-12-18T22:59:02.1676496Z OK 109 | Fase 9: rango, rama permanente, misión y EXP real de licantropo
+2026-12-18T22:59:02.1815056Z OK 110 | Fase 9: rango, rama permanente, misión y EXP real de draconido
+2026-12-18T22:59:02.1973888Z OK 111 | Fase 9: rango, rama permanente, misión y EXP real de enano
+2026-12-18T22:59:02.2156214Z OK 112 | Fase 9: rango, rama permanente, misión y EXP real de slime
+2026-12-18T22:59:02.2236224Z OK 113 | Misiones y XP de jefe: solo la baja clasificada completa cuenta para requisitos
+2026-12-18T22:59:02.2511131Z Resultado | 113/113 correctas | 0 fallos
+2026-12-18T22:59:02.3021362Z SHA-256 fd20c1006c791cb8fc38919a8c61f0c82e194b442318024cf21363c3f6971fb1
+2026-12-18T22:59:32.9712037Z OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T22:59:32.9713749Z OK | firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola
+2026-12-18T22:59:33.2124073Z OK | SSC activo y esquema 5
+2026-12-18T22:59:33.6167060Z OK | el invitado no puede leer un perfil
+2026-12-18T22:59:34.4763813Z OK | inicio sin raza, sin sangre y con perfil privado
+2026-12-18T22:59:34.5367042Z OK | consulta pública y denegación de cuatro operaciones administrativas
+2026-12-18T22:59:36.4287523Z OK | dos cuentas simultáneas, apariciones y pulsos
+2026-12-18T22:59:36.4289832Z OK | dos perfiles distintos en SQLite
+2026-12-18T22:59:37.0098753Z OK | guardado solicitado en consola
+2026-12-18T22:59:37.3320121Z OK | rechazo de JSON truncado sin perder reglas y recarga válida de 200 a 300 pb
+2026-12-18T22:59:38.2137123Z OK | una cuenta permanece al salir la otra
+2026-12-18T22:59:38.9811108Z OK | nuevo ingreso sin duplicar eventos
+2026-12-18T23:00:07.6876946Z OK | guardado automático tras 30 s antes de la salida
+2026-12-18T23:00:08.4892619Z OK | cero sesiones residuales
+2026-12-18T23:00:08.4893338Z OK | tiempo de la primera conexión guardado
+2026-12-18T23:00:15.0406530Z OK | la reconexión reutiliza la cuenta sin duplicar la ficha
+2026-12-18T23:00:15.9854028Z OK | cierre 1 con descarga de Origins
+2026-12-18T23:00:15.9854404Z OK | sin excepciones sin controlar en arranque 1
+2026-12-18T23:00:18.3138656Z OK | arranque 2 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T23:00:18.3941584Z OK | el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión
+2026-12-18T23:00:19.6052122Z OK | tras reiniciar, cada cuenta recupera su propia ficha y sus visitas
+2026-12-18T23:00:19.6057235Z OK | el tiempo acumulado sobrevive al reinicio
+2026-12-18T23:00:21.6819910Z OK | cierre 2 con descarga de Origins
+2026-12-18T23:00:21.6820178Z OK | sin excepciones sin controlar en arranque 2
+2026-12-18T23:00:24.0096174Z OK | arranque 3 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T23:00:24.0900147Z OK | el inicio con error no sobrescribe el fichero
+2026-12-18T23:00:26.9270969Z OK | recuperación en caliente con cuenta ya conectada
+2026-12-18T23:00:29.0039271Z OK | cierre 3 con descarga de Origins
+2026-12-18T23:00:29.0039651Z OK | sin excepciones sin controlar en arranque 3
+2026-12-18T23:00:29.0046078Z OK | integridad final de SQLite v5
+2026-12-18T23:00:29.0046597Z OK | cuatro cuentas y siete visitas exactas
+2026-12-18T23:00:29.0047109Z OK | guardado de tiempo conserva progreso y enfriamiento
+2026-12-18T23:00:29.0047678Z OK | sin filas huérfanas
+2026-12-18T23:00:29.0047981Z OK | archivo de observación de la fase 2 intacto
+2026-12-18T23:00:32.8475119Z OK | arranque 4 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T23:00:33.4886214Z OK | exclusión de Slime sin permiso y cancelación de elección
+2026-12-18T23:00:34.4889469Z OK | paquete nativo de buff recibido: humano
+2026-12-18T23:00:34.4900560Z OK | raza humano: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T23:00:36.1220881Z OK | paquete nativo de buff recibido: vampiro
+2026-12-18T23:00:36.1396466Z OK | raza vampiro: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T23:00:37.6552823Z OK | paquete nativo de buff recibido: demonio
+2026-12-18T23:00:37.6727449Z OK | raza demonio: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T23:00:39.1551703Z OK | paquete nativo de buff recibido: angel
+2026-12-18T23:00:39.1726194Z OK | raza angel: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T23:00:41.2051937Z OK | paquete nativo de buff recibido: elfo
+2026-12-18T23:00:41.2226583Z OK | raza elfo: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T23:00:43.2552115Z OK | paquete nativo de buff recibido: no_muerto
+2026-12-18T23:00:43.2726476Z OK | raza no_muerto: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T23:00:44.9052188Z OK | paquete nativo de buff recibido: licantropo
+2026-12-18T23:00:44.9226504Z OK | raza licantropo: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T23:00:46.3052504Z OK | paquete nativo de buff recibido: draconido
+2026-12-18T23:00:46.3228001Z OK | raza draconido: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T23:00:47.6218760Z OK | paquete nativo de buff recibido: enano
+2026-12-18T23:00:47.6394030Z OK | raza enano: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T23:00:49.3552423Z OK | paquete nativo de buff recibido: slime
+2026-12-18T23:00:49.3726727Z OK | raza slime: selección irreversible, habilidad y cooldown en SQLite
+2026-12-18T23:00:51.0387109Z OK | Slime conserva identidad y enfriamiento al reconectar
+2026-12-18T23:00:51.2212163Z OK | combate en el motor real: dos atacantes, XP y absorción solo para quien da el golpe final
+2026-12-18T23:00:51.8021049Z OK | enemigo de estatua excluido de la recompensa
+2026-12-18T23:00:53.3499109Z OK | curación nativa de vampiro limitada, recibida por cliente de protocolo
+2026-12-18T23:00:53.8108656Z OK | TShock acepta HP posterior y el puente confirma una sola solicitud
+2026-12-18T23:00:53.8910529Z OK | segundo envío independiente
+2026-12-18T23:00:57.2324131Z OK | falta de confirmación bloquea la vida y no reenvía curación
+2026-12-18T23:00:59.5639085Z OK | vida completa: sin curación adicional tras reconexión
+2026-12-18T23:01:01.0326321Z OK | pasiva nativa real: humano
+2026-12-18T23:01:02.8490797Z OK | pasiva nativa real: demonio
+2026-12-18T23:01:09.1554063Z OK | pasiva nativa real: angel
+2026-12-18T23:01:17.1887561Z OK | pasiva nativa real: elfo
+2026-12-18T23:01:19.0162844Z OK | pasiva nativa real: no_muerto
+2026-12-18T23:01:21.0994073Z OK | pasiva nativa real: licantropo
+2026-12-18T23:01:23.1005718Z OK | pasiva nativa real: draconido
+2026-12-18T23:01:25.1159555Z OK | pasiva nativa real: enano
+2026-12-18T23:01:27.0505482Z OK | pasiva nativa real: slime
+2026-12-18T23:01:28.8806344Z OK | Slime registra tres bajas de zombi
+2026-12-18T23:01:28.9084455Z OK | Slime recibe regeneración y adaptación de zombi
+2026-12-18T23:01:30.8751229Z OK | cierre 4 con descarga de Origins
+2026-12-18T23:01:30.8751552Z OK | sin excepciones sin controlar en arranque 4
+2026-12-18T23:01:33.2054048Z OK | arranque 5 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T23:01:37.4472299Z OK | fase 7: minuto vivo activo consume la última sangre en TShock
+2026-12-18T23:01:37.4472798Z OK | consumo auditado mediante revisión SQLite
+2026-12-18T23:01:37.4512698Z OK | Frenesí bloqueado a sangre cero
+2026-12-18T23:01:44.1745390Z OK | fase 7: sin regeneración nocturna con sangre cero
+2026-12-18T23:01:44.3559228Z OK | fase 7: baja válida recupera una sangre desde cero
+2026-12-18T23:01:44.4363461Z OK | el golpe sin sangre no drena aun cuando la baja recupera recurso
+2026-12-18T23:01:49.4679722Z OK | fase 7: regeneración nocturna vuelve con sangre y envía exactamente 1 HP
+2026-12-18T23:01:49.5484799Z OK | HP real previo a la confirmación de regeneración
+2026-12-18T23:01:52.2156616Z OK | cierre 5 con descarga de Origins
+2026-12-18T23:01:52.2156918Z OK | sin excepciones sin controlar en arranque 5
+2026-12-18T23:01:52.2159441Z OK | resto del minuto guardado tras desconectar
+2026-12-18T23:01:52.2161233Z OK | fase 7: nueve razas sin consumo de sangre
+2026-12-18T23:01:52.2163071Z OK | diez nuevas razas, cuentas auxiliares y perfil histórico
+2026-12-18T23:01:52.2167870Z OK | integridad tras las fases 4 y 6
+2026-12-18T23:01:54.6264527Z OK | arranque 6 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T23:01:55.4194762Z OK | fase 8: aprendizaje, rango y gasto atómico de puntos: humano
+2026-12-18T23:01:55.5832251Z OK | forma bloqueada en observe sin consumir
+2026-12-18T23:01:55.6026820Z OK | forma racial: dos buffs nativos en TShock: humano
+2026-12-18T23:01:55.6528543Z OK | una sola activación, sin gasto por intentos bloqueados: humano
+2026-12-18T23:01:55.6529797Z OK | cooldown persistente de forma: humano
+2026-12-18T23:01:58.5095993Z OK | reconexión cancela forma sin restaurar recurso/cooldown: humano
+2026-12-18T23:02:01.3733447Z OK | fase 8: aprendizaje, rango y gasto atómico de puntos: vampiro
+2026-12-18T23:02:01.4057707Z OK | forma racial: dos buffs nativos en TShock: vampiro
+2026-12-18T23:02:01.4565333Z OK | una sola activación, sin gasto por intentos bloqueados: vampiro
+2026-12-18T23:02:01.4566700Z OK | cooldown persistente de forma: vampiro
+2026-12-18T23:02:04.1992544Z OK | reconexión cancela forma sin restaurar recurso/cooldown: vampiro
+2026-12-18T23:02:07.0888830Z OK | fase 8: aprendizaje, rango y gasto atómico de puntos: demonio
+2026-12-18T23:02:07.1215882Z OK | forma racial: dos buffs nativos en TShock: demonio
+2026-12-18T23:02:07.1720895Z OK | una sola activación, sin gasto por intentos bloqueados: demonio
+2026-12-18T23:02:07.1721987Z OK | cooldown persistente de forma: demonio
+2026-12-18T23:02:09.8949376Z OK | reconexión cancela forma sin restaurar recurso/cooldown: demonio
+2026-12-18T23:02:12.7102455Z OK | fase 8: aprendizaje, rango y gasto atómico de puntos: angel
+2026-12-18T23:02:12.7428742Z OK | forma racial: dos buffs nativos en TShock: angel
+2026-12-18T23:02:12.7934624Z OK | una sola activación, sin gasto por intentos bloqueados: angel
+2026-12-18T23:02:12.7935541Z OK | cooldown persistente de forma: angel
+2026-12-18T23:02:15.5084473Z OK | reconexión cancela forma sin restaurar recurso/cooldown: angel
+2026-12-18T23:02:19.0303068Z OK | fase 8: aprendizaje, rango y gasto atómico de puntos: elfo
+2026-12-18T23:02:19.0630569Z OK | forma racial: dos buffs nativos en TShock: elfo
+2026-12-18T23:02:19.1136671Z OK | una sola activación, sin gasto por intentos bloqueados: elfo
+2026-12-18T23:02:19.1137291Z OK | cooldown persistente de forma: elfo
+2026-12-18T23:02:22.1493865Z OK | reconexión cancela forma sin restaurar recurso/cooldown: elfo
+2026-12-18T23:02:25.8212534Z OK | fase 8: aprendizaje, rango y gasto atómico de puntos: no_muerto
+2026-12-18T23:02:25.8540233Z OK | forma racial: dos buffs nativos en TShock: no_muerto
+2026-12-18T23:02:25.9046971Z OK | una sola activación, sin gasto por intentos bloqueados: no_muerto
+2026-12-18T23:02:25.9047701Z OK | cooldown persistente de forma: no_muerto
+2026-12-18T23:02:28.9584754Z OK | reconexión cancela forma sin restaurar recurso/cooldown: no_muerto
+2026-12-18T23:02:31.9309972Z OK | fase 8: aprendizaje, rango y gasto atómico de puntos: licantropo
+2026-12-18T23:02:31.9636288Z OK | forma racial: dos buffs nativos en TShock: licantropo
+2026-12-18T23:02:32.0144330Z OK | una sola activación, sin gasto por intentos bloqueados: licantropo
+2026-12-18T23:02:32.0145010Z OK | cooldown persistente de forma: licantropo
+2026-12-18T23:02:34.9466805Z OK | reconexión cancela forma sin restaurar recurso/cooldown: licantropo
+2026-12-18T23:02:37.8437691Z OK | fase 8: aprendizaje, rango y gasto atómico de puntos: draconido
+2026-12-18T23:02:37.8764162Z OK | forma racial: dos buffs nativos en TShock: draconido
+2026-12-18T23:02:37.9269875Z OK | una sola activación, sin gasto por intentos bloqueados: draconido
+2026-12-18T23:02:37.9270815Z OK | cooldown persistente de forma: draconido
+2026-12-18T23:02:40.7002074Z OK | reconexión cancela forma sin restaurar recurso/cooldown: draconido
+2026-12-18T23:02:43.5803133Z OK | fase 8: aprendizaje, rango y gasto atómico de puntos: enano
+2026-12-18T23:02:43.6130427Z OK | forma racial: dos buffs nativos en TShock: enano
+2026-12-18T23:02:43.6636404Z OK | una sola activación, sin gasto por intentos bloqueados: enano
+2026-12-18T23:02:43.6637008Z OK | cooldown persistente de forma: enano
+2026-12-18T23:02:46.3190665Z OK | reconexión cancela forma sin restaurar recurso/cooldown: enano
+2026-12-18T23:02:49.9920348Z OK | fase 8: aprendizaje, rango y gasto atómico de puntos: slime
+2026-12-18T23:02:50.0247385Z OK | forma racial: dos buffs nativos en TShock: slime
+2026-12-18T23:02:50.0753179Z OK | una sola activación, sin gasto por intentos bloqueados: slime
+2026-12-18T23:02:50.0754004Z OK | cooldown persistente de forma: slime
+2026-12-18T23:02:53.0298620Z OK | reconexión cancela forma sin restaurar recurso/cooldown: slime
+2026-12-18T23:02:56.6563232Z OK | cierre 6 con descarga de Origins
+2026-12-18T23:02:56.6563632Z OK | sin excepciones sin controlar en arranque 6
+2026-12-18T23:02:56.6570144Z OK | fase 8: integridad SQLite con las 30 habilidades
+2026-12-18T23:02:59.1472470Z OK | arranque 7 con TShock 6.2.1 y Terraria 1.4.5.8
+2026-12-18T23:03:00.5423111Z OK | fase 9: baja real cruza nivel 21 y concede un punto: humano
+2026-12-18T23:03:00.5810473Z OK | misión racial persistente y sin doble premio: humano
+2026-12-18T23:03:00.6970992Z OK | rama elegida una vez y persistida: humano
+2026-12-18T23:03:00.7778087Z OK | bono de caza afecta XP de baja real: humano
+2026-12-18T23:03:00.8585968Z OK | EXP enemigo fuerte según HP máximo
+2026-12-18T23:03:00.9395414Z OK | EXP élite real y contador de misión
+2026-12-18T23:03:01.0205550Z OK | EXP de jefe pre-Hardmode real y contador de misión
+2026-12-18T23:03:03.6821383Z OK | XP y rama sobreviven reconexión: humano
+2026-12-18T23:03:06.6612479Z OK | fase 9: baja real cruza nivel 21 y concede un punto: vampiro
+2026-12-18T23:03:06.6975343Z OK | misión racial persistente y sin doble premio: vampiro
+2026-12-18T23:03:06.8139880Z OK | rama elegida una vez y persistida: vampiro
+2026-12-18T23:03:06.8947182Z OK | bono de caza afecta XP de baja real: vampiro
+2026-12-18T23:03:09.5144755Z OK | XP y rama sobreviven reconexión: vampiro
+2026-12-18T23:03:12.3112312Z OK | fase 9: baja real cruza nivel 21 y concede un punto: demonio
+2026-12-18T23:03:12.3475913Z OK | misión racial persistente y sin doble premio: demonio
+2026-12-18T23:03:12.4643883Z OK | rama elegida una vez y persistida: demonio
+2026-12-18T23:03:12.5451346Z OK | bono de caza afecta XP de baja real: demonio
+2026-12-18T23:03:15.1643335Z OK | XP y rama sobreviven reconexión: demonio
+2026-12-18T23:03:17.9613104Z OK | fase 9: baja real cruza nivel 21 y concede un punto: angel
+2026-12-18T23:03:17.9976408Z OK | misión racial persistente y sin doble premio: angel
+2026-12-18T23:03:18.1138811Z OK | rama elegida una vez y persistida: angel
+2026-12-18T23:03:18.1945825Z OK | bono de caza afecta XP de baja real: angel
+2026-12-18T23:03:20.8976702Z OK | XP y rama sobreviven reconexión: angel
+2026-12-18T23:03:23.9446438Z OK | fase 9: baja real cruza nivel 21 y concede un punto: elfo
+2026-12-18T23:03:23.9809593Z OK | misión racial persistente y sin doble premio: elfo
+2026-12-18T23:03:24.0972662Z OK | rama elegida una vez y persistida: elfo
+2026-12-18T23:03:24.1780145Z OK | bono de caza afecta XP de baja real: elfo
+2026-12-18T23:03:26.8811060Z OK | XP y rama sobreviven reconexión: elfo
+2026-12-18T23:03:29.5948468Z OK | fase 9: baja real cruza nivel 21 y concede un punto: no_muerto
+2026-12-18T23:03:29.6311113Z OK | misión racial persistente y sin doble premio: no_muerto
+2026-12-18T23:03:29.7473751Z OK | rama elegida una vez y persistida: no_muerto
+2026-12-18T23:03:29.8282631Z OK | bono de caza afecta XP de baja real: no_muerto
+2026-12-18T23:03:32.5311704Z OK | XP y rama sobreviven reconexión: no_muerto
+2026-12-18T23:03:35.6615007Z OK | fase 9: baja real cruza nivel 21 y concede un punto: licantropo
+2026-12-18T23:03:35.6977428Z OK | misión racial persistente y sin doble premio: licantropo
+2026-12-18T23:03:35.8140144Z OK | rama elegida una vez y persistida: licantropo
+2026-12-18T23:03:35.8947834Z OK | bono de caza afecta XP de baja real: licantropo
+2026-12-18T23:03:38.5145256Z OK | XP y rama sobreviven reconexión: licantropo
+2026-12-18T23:03:41.3780630Z OK | fase 9: baja real cruza nivel 21 y concede un punto: draconido
+2026-12-18T23:03:41.4147946Z OK | misión racial persistente y sin doble premio: draconido
+2026-12-18T23:03:41.5316189Z OK | rama elegida una vez y persistida: draconido
+2026-12-18T23:03:41.6118611Z OK | bono de caza afecta XP de baja real: draconido
+2026-12-18T23:03:44.2311249Z OK | XP y rama sobreviven reconexión: draconido
+2026-12-18T23:03:46.9447534Z OK | fase 9: baja real cruza nivel 21 y concede un punto: enano
+2026-12-18T23:03:46.9809950Z OK | misión racial persistente y sin doble premio: enano
+2026-12-18T23:03:47.0976139Z OK | rama elegida una vez y persistida: enano
+2026-12-18T23:03:47.1783927Z OK | bono de caza afecta XP de baja real: enano
+2026-12-18T23:03:49.7980157Z OK | XP y rama sobreviven reconexión: enano
+2026-12-18T23:03:52.5948861Z OK | fase 9: baja real cruza nivel 21 y concede un punto: slime
+2026-12-18T23:03:52.6310471Z OK | misión racial persistente y sin doble premio: slime
+2026-12-18T23:03:52.7474759Z OK | rama elegida una vez y persistida: slime
+2026-12-18T23:03:52.8282523Z OK | bono de caza afecta XP de baja real: slime
+2026-12-18T23:03:55.4147214Z OK | XP y rama sobreviven reconexión: slime
+2026-12-18T23:03:58.1141512Z OK | rama secreta Slime con hitos cumplidos
+2026-12-18T23:04:03.1507138Z OK | cierre 7 con descarga de Origins
+2026-12-18T23:04:03.1507451Z OK | sin excepciones sin controlar en arranque 7
+2026-12-18T23:04:03.1515403Z OK | fase 9: integridad v5, XP y evoluciones de las diez razas
+2026-12-18T23:04:03.1676891Z RESULTADO | Integración aprobada
