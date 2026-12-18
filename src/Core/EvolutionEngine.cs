@@ -80,6 +80,10 @@ internal static class EvolutionEngine
      (65,"Supremo"),(80,"Legendario"),(90,"Semidiós"),(100,"Divino")];
     public static readonly EvolutionMission[] Missions=
     [new("caceria","Cacería racial",1,25,100),new("elite","Desafío de élites",2,10,500),new("conquista","Conquista de jefes",4,3,1000)];
+    // Additional verified milestones reuse the persisted counters; no client claims.
+    public static bool MeetsWorldRequirement(EvolutionBranch branch,bool hardmode,bool moonLordDefeated)
+        => branch.Secret ? moonLordDefeated : branch.Focus!=EvolutionFocus.Conquest || hardmode;
+
     public static string Rank(int level)=>Ranks.LastOrDefault(x=>x.Level<=Math.Clamp(level,1,100)).Name??"Despertar";
 
     private static readonly (string Race,string Hunt,string Conquest,string Secret)[] Names=
