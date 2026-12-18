@@ -174,10 +174,10 @@ internal sealed class ProfileStore(string folder) : IStore
         }
         Run(tx, """
             UPDATE progress SET level=$1,free_points=$2,determination=$3,seen_utc=max(seen_utc,$4),
-                evolution_branch=$5,kills_total=$6,elite_kills=$7,boss_kills=$8,miniboss_kills=$9,mission_flags=$10,absorbed_hp=$11,blood_moons=$12,lunar_nights=$13
+                evolution_branch=$5,kills_total=$6,elite_kills=$7,boss_kills=$8,miniboss_kills=$9,mission_flags=$10,absorbed_hp=$11,blood_moons=$12,lunar_nights=$13,genetic_quality=$14
             WHERE account_id=$0
             """, id,next.Level,next.FreePoints,next.Determination,utc,next.Evolution.Branch,next.Evolution.Kills,
-                next.Evolution.Elites,next.Evolution.Bosses,next.Evolution.Minibosses,next.Evolution.Missions,next.Evolution.AbsorbedHp,next.Evolution.BloodMoons,next.Evolution.LunarNights);
+                next.Evolution.Elites,next.Evolution.Bosses,next.Evolution.Minibosses,next.Evolution.Missions,next.Evolution.AbsorbedHp,next.Evolution.BloodMoons,next.Evolution.LunarNights,next.Evolution.GeneticQuality);
         Run(tx, "DELETE FROM attribute WHERE account_id=$0",id);
         foreach (var (code,points) in next.Attributes)
             Run(tx, "INSERT INTO attribute(account_id,code,points) VALUES($0,$1,$2)",id,code,points);
@@ -208,14 +208,14 @@ internal sealed class ProfileStore(string folder) : IStore
         using var query = Command(tx, """
             SELECT race,stage,xp,level,free_points,blood,determination,revision,created_utc,seen_utc,
                    visits,played_ms,alive_ms,visit_ms,visit_alive_ms,blood_clock_ms,visit_blood_ms,
-                   evolution_branch,kills_total,elite_kills,boss_kills,miniboss_kills,mission_flags,absorbed_hp,blood_moons,lunar_nights
+                   evolution_branch,kills_total,elite_kills,boss_kills,miniboss_kills,mission_flags,absorbed_hp,blood_moons,lunar_nights,genetic_quality
             FROM profile JOIN progress USING(account_id) WHERE account_id=$0
             """,id);
         using var r = query.ExecuteReader();
         if (!r.Read()) throw new InvalidDataException("Faltan datos del perfil.");
         var state = new Progress(r.GetString(0),r.GetString(1),r.GetInt64(2),r.GetInt32(3),
             r.GetInt32(4),r.GetInt32(5),r.GetInt32(6),stats.ToImmutable(),skills.ToImmutable(),
-            new EvolutionProgress(r.GetInt32(17),r.GetInt32(18),r.GetInt32(19),r.GetInt32(20),r.GetInt32(21),r.GetInt32(22),r.GetInt64(23),r.GetInt32(24),r.GetInt64(25)));
+            new EvolutionProgress(r.GetInt32(17),r.GetInt32(18),r.GetInt32(19),r.GetInt32(20),r.GetInt32(21),r.GetInt32(22),r.GetInt64(23),r.GetInt32(24),r.GetInt64(25),r.GetInt32(26)));
         return new(id,r.GetInt64(7),state,r.GetInt64(8),r.GetInt64(9),r.GetInt64(10),
             r.GetInt64(11),r.GetInt64(12),r.GetInt64(13),r.GetInt64(14),r.GetInt64(15),r.GetInt64(16));
     }
