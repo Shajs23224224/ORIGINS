@@ -22,6 +22,55 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private readonly RaceChoices _choices = new();
     private readonly EvolutionChoices _evolutions = new();
     private readonly Dictionary<long,long> _pendingDrain=new();
+    private readonly HashSet<Session> _nightParticipants=new();
+    private readonly Dictionary<long,(long Nights,int Blood)> _pendingNights=new();
+    private bool? _lunarDay;
+    private bool _bloodNight;
+    private static LunarEvent CurrentLunarEvent() =>
+        Main.bloodMoon ? LunarEvent.BloodMoon :
+        Main.pumpkinMoon ? LunarEvent.PumpkinMoon :
+        Main.snowMoon ? LunarEvent.FrostMoon :
+        Main.eclipse ? LunarEvent.Eclipse :
+        Main.halloween ? LunarEvent.Halloween : LunarEvent.None;
+
+    private void LunarUpdate(Runtime core)
+    {
+        bool day=Main.dayTime;
+        if(core.Config?.Mode!="active") { _lunarDay=null; _nightParticipants.Clear(); return; }
+        var eligible=new HashSet<Session>();
+        foreach(var pair in _tokens)
+            if(Host.Players[pair.Key] is { IsLoggedIn:true,Active:true } p &&
+                CanProgress(p) && core.Profiles?.Inspect(pair.Key,Identity(p)) is
+                { Error:false,Saved:{ } profile } view && view.Session==pair.Value &&
+                profile.State.Race=="vampiro") eligible.Add(pair.Value);
+        if(_lunarDay==true&&!day)
+        {
+            _nightParticipants.Clear();
+            _nightParticipants.UnionWith(eligible);
+            _bloodNight=Main.bloodMoon;
+        }
+        else if(_lunarDay==false)
+        {
+            _nightParticipants.IntersectWith(eligible);
+            if(!day) _bloodNight|=Main.bloodMoon;
+            else
+            {
+                foreach(var token in _nightParticipants)
+                {
+                    var old=_pendingNights.GetValueOrDefault(token.AccountId);
+                    _pendingNights[token.AccountId]=(old.Nights+1,old.Blood+(_bloodNight?1:0));
+                }
+                _nightParticipants.Clear();
+            }
+        }
+        _lunarDay=day;
+        foreach(var pair in _tokens)
+        {
+            if(!_pendingNights.TryGetValue(pair.Value.AccountId,out var count)) continue;
+            if(core.Profiles?.QueueChange(pair.Key,pair.Value,current=>EvolutionEngine.CreditLunarNights(current,count.Nights,count.Blood))==true)
+                _pendingNights.Remove(pair.Value.AccountId);
+        }
+    }
     private readonly TwinLedger _twins=new();
     private readonly CombatLedger _combat = new();
     private readonly object _combatGate = new();
@@ -178,6 +227,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if (core?.Config == null || !_worldReady) return;
         while (_completed.TryDequeue(out var finish))
             try { finish(); } catch(Exception e) { core.Mark(Signal.Fault); Error("resultado racial",e); }
+        LunarUpdate(core);
         FlushDrain(core);
         HealthUpdate(core);
         if (!_pulse.Due(Environment.TickCount64)) return;
@@ -460,7 +510,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var sync=life.Sync;
             if(view.BloodDue) { sync.Pause(); continue; }
             int hp=p.TPlayer.statLife,max=p.TPlayer.statLifeMax;
-            int rate=RacialPassives.Rate(profile.State,rules,hp,max,Main.dayTime,sync.Active(now));
+            int rate=RacialPassives.Rate(profile.State,rules,hp,max,Main.dayTime,sync.Active(now),CurrentLunarEvent());
             int fixedHp=hit.Kill?RacialPassives.KillHeal(profile.State,hit.Boss,Main.dayTime,hp,max):0;
             var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,rules.Drain.CapRollingSecond,now);
             if(request==null&&fixedHp>0)
@@ -479,7 +529,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var sync=life.Sync;
             if(view.BloodDue) { sync.Pause(); continue; }
             // Jungle es una zona nativa; no se inventa un bioma del cliente.
-            var terms=RacialPassives.Recovery(profile.State,rules,Main.dayTime,p.TPlayer.ZoneJungle,sync.Active(now));
+            var terms=RacialPassives.Recovery(profile.State,rules,Main.dayTime,p.TPlayer.ZoneJungle,sync.Active(now),CurrentLunarEvent());
             if(terms.Hp<=0 && RacialSkills.Resource(profile.State)<=0) sync.Pause();
             if(sync.Pulse(now,Math.Max(1,terms.Seconds),terms.Hp>0))
                 SendHeal(p,life,sync.Fixed(Interlocked.Increment(ref _healthSequence),terms.Hp,
