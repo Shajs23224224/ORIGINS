@@ -51,6 +51,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private long _epoch;
     private sealed class HealthLife(long epoch)
     {
+        public bool PendingVampireDrain;
         public readonly long Epoch=epoch;
         public readonly HealthSync Sync=new();
         public readonly AbilityLife Abilities=new();
@@ -358,9 +359,10 @@ public sealed class OriginsPlugin : TerrariaPlugin
         return life.Epoch==epoch?life:null;
     }
 
-    private void SendHeal(TSPlayer p,HealthLife life,HealthSync.Request? request)
+    private void SendHeal(TSPlayer p,HealthLife life,HealthSync.Request? request,bool vampireDrain=false)
     {
         if(request is not { } r) return;
+        life.PendingVampireDrain=vampireDrain;
         var sync=life.Sync;
         if(!CanHeal(p)||p.TPlayer.statLife!=r.Before||p.TPlayer.statLifeMax!=r.Max)
         { sync.Fail(); Interlocked.Increment(ref _healRejected); return; }
@@ -417,7 +419,16 @@ public sealed class OriginsPlugin : TerrariaPlugin
             {
                 life.SeenReport=report.Serial;
                 var result=sync.Observe(report.Hp,report.Max,report.At);
-                if(result==Outcome.Confirmed) { Interlocked.Increment(ref _healConfirmed); Interlocked.Add(ref _hpConfirmed,pending.Amount); }
+                if(result==Outcome.Confirmed)
+                {
+                    Interlocked.Increment(ref _healConfirmed);
+                    Interlocked.Add(ref _hpConfirmed,pending.Amount);
+                    if(life.PendingVampireDrain)
+                    {
+                        life.PendingVampireDrain=false;
+                        core.Profiles?.QueueChange(pair.Key,token,current=>EvolutionEngine.CreditVampireDrain(current,pending.Amount));
+                    }
+                }
                 else if(result==Outcome.Unknown) Interlocked.Increment(ref _healUnknown);
             }
             if(sync.Expire(now)) Interlocked.Increment(ref _healUnknown);
@@ -438,7 +449,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,rules.Drain.CapRollingSecond,now);
             if(request==null&&fixedHp>0)
                 request=sync.Fixed(Interlocked.Increment(ref _healthSequence),fixedHp,hp,max,rules.Drain.CapRollingSecond,now);
-            SendHeal(p,life,request);
+            SendHeal(p,life,request,profile.State.Race=="vampiro"&&rate>0);
         }
         foreach(var pair in _tokens)
         {
