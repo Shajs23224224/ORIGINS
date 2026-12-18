@@ -1,0 +1,55 @@
+name: ORIGINS CI
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'db/**'
+      - 'config/**'
+      - '*.sln'
+      - '*.props'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Validate source import
+        run: test -f Origins.sln && test -f src/Origins.csproj
+      - name: Fetch pinned TShock release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tshock"
+          gh release download v6.2.1 -R Pryaxis/TShock -p '*linux*x64*.zip' -D "$RUNNER_TEMP/tshock"
+          cd "$RUNNER_TEMP/tshock"
+          unzip -q ./*.zip
+          find . -name '*.tar' -exec tar -xf {} \;
+          api=$(find "$PWD" -name TShockAPI.dll -print -quit)
+          test -n "$api"
+          echo "TSHOCK_DIR=$(dirname "$(dirname "$api")")" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          dotnet restore Origins.sln --locked-mode -m:1
+          dotnet build Origins.sln -c Release --no-restore -m:1 -p:UseSharedCompilation=false
+      - name: Unit tests
+        run: dotnet tests/Unit/bin/Release/net9.0/Origins.Tests.dll
+      - name: Integration tests
+        run: python3 tests/Integration/smoke.py
+      - name: Package
+        run: |
+          mkdir -p dist/ServerPlugins
+          cp src/bin/Release/net9.0/Origins.dll dist/ServerPlugins/
+          cd dist
+          sha256sum ServerPlugins/Origins.dll > SHA256SUMS
+          zip -r Origins.zip ServerPlugins SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Origins-tested
+          path: dist/
