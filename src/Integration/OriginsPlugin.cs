@@ -26,7 +26,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private readonly Dictionary<long,(long Nights,int Blood)> _pendingNights=new();
     private bool? _lunarDay;
     private bool _bloodNight;
-    private static LunarEvent CurrentLunarEvent() =>
+    private LunarCalendar? _calendar;
+    private bool _crimson,_seasonalHalloween,_scheduledEclipse;
+    private LunarEvent CurrentLunarEvent() =>
+        _crimson ? LunarEvent.CrimsonConvergence :
+        _seasonalHalloween ? LunarEvent.Halloween :
         Main.bloodMoon ? LunarEvent.BloodMoon :
         Main.pumpkinMoon ? LunarEvent.PumpkinMoon :
         Main.snowMoon ? LunarEvent.FrostMoon :
@@ -47,6 +51,27 @@ public sealed class OriginsPlugin : TerrariaPlugin
         {
             _nightParticipants.Clear();
             _nightParticipants.UnionWith(eligible);
+            if(_calendar!=null)
+            {
+                try
+                {
+                    var scheduled=_calendar.Advance(Main.hardMode,NPC.downedPlantBoss,NPC.downedPlantBoss);
+                    if(!Main.bloodMoon&&!Main.pumpkinMoon&&!Main.snowMoon)
+                    {
+                        switch(scheduled)
+                        {
+                            case LunarEvent.BloodMoon: Main.bloodMoon=true; break;
+                            case LunarEvent.PumpkinMoon: Main.startPumpkinMoon(); break;
+                            case LunarEvent.FrostMoon: Main.startSnowMoon(); break;
+                            case LunarEvent.Halloween: _seasonalHalloween=true; break;
+                            case LunarEvent.Eclipse: _scheduledEclipse=true; break;
+                            case LunarEvent.CrimsonConvergence: _crimson=true; Main.bloodMoon=true; break;
+                        }
+                        NetMessage.SendData(MessageID.WorldData);
+                    }
+                }
+                catch(Exception e) { Error("calendario lunar",e); _calendar=null; }
+            }
             _bloodNight=Main.bloodMoon;
         }
         else if(_lunarDay==false)
@@ -61,6 +86,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     _pendingNights[token.AccountId]=(old.Nights+1,old.Blood+(_bloodNight?1:0));
                 }
                 _nightParticipants.Clear();
+                _crimson=false; _seasonalHalloween=false;
+                if(_scheduledEclipse) { Main.eclipse=true; _scheduledEclipse=false; NetMessage.SendData(MessageID.WorldData); }
             }
         }
         _lunarDay=day;
@@ -217,6 +244,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
     {
         _day = Main.dayTime;
         _ssc = Main.ServerSideCharacter;
+        try
+        {
+            _calendar=new LunarCalendar(Path.Combine(Host.SavePath,"Origins","lunar-"+Main.worldID+".txt"));
+            _calendar.Load();
+        }
+        catch(Exception e) { Error("carga calendario lunar",e); _calendar=null; }
         _worldReady = true;
         Info($"Mundo preparado | SSC {(_ssc ? "activo" : "inactivo")}.");
     }
