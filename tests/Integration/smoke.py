@@ -388,7 +388,49 @@ def smoke(lab):
                 time.sleep(.3)
                 cmd("diagnostico",r"Curación enviada 2 .*sincronizadas 1 .*inciertas 1")
                 check(True,"vida completa: sin curación adicional tras reconexión")
-    check(sql("select count(*) from profile where race!='sin_elegir'")==[(12,)],"diez nuevas razas, cuenta auxiliar y perfil histórico")
+            # Cada una de las otras nueve razas usa su pasiva real en el motor
+            # y responde al paquete 66. Las condiciones ambientales se fijan
+            # en el complemento de laboratorio, nunca en producción.
+            checks=(("humano","health"),("demonio","health"),("angel","hp"),
+                    ("elfo","hp-jungle"),("no_muerto","health-night"),
+                    ("licantropo","health-night"),("draconido","health"),
+                    ("enano","health"),("slime","health"))
+            expected_sent=2
+            expected_confirmed=1
+            for race,scenario in checks:
+                name="OrigenRaza"+str(races.index(race))
+                with connect(name) as player:
+                    player.send(16,struct.pack("<Bhh",player.slot,20,100))
+                    time.sleep(.3)
+                    env="hp-night" if scenario=="health-night" else ("hp-jungle" if scenario=="hp-jungle" else "hp")
+                    cmd(f"!originslab OriginsCuatro {name} {env}",f"HP {name} 20/100")
+                    if scenario.startswith("health"):
+                        cmd(f"!originslab OriginsCuatro {name} {scenario}",rf"caso {scenario} HP .*finalizado")
+                    data=player.waitpacket(66)
+                    slot,amount=struct.unpack("<Bh",data[:3])
+                    check(slot==player.slot and 0<amount<=10,"pasiva nativa real: "+race)
+                    player.send(16,struct.pack("<Bhh",player.slot,20+amount,100))
+                    time.sleep(.3)
+                    expected_sent+=1
+                    expected_confirmed+=1
+                    cmd("diagnostico",rf"Curación enviada {expected_sent} .*sincronizadas {expected_confirmed} ")
+            with connect("OriginsAdapt") as slime:
+                slime.command("/raza elegir slime")
+                slime.until("Usa /raza confirmar")
+                slime.command("/raza confirmar")
+                slime.until("Raza confirmada: slime")
+                for n in range(3):
+                    cmd("!originslab OriginsCuatro OriginsAdapt health-zombie",r"caso health-zombie HP .*finalizado")
+                aid=account("OriginsAdapt")
+                limit=time.monotonic()+5
+                while time.monotonic()<limit and sql("select points from attribute where account_id=? and code='abs_3'",(aid,))!=[(3,)]:
+                    time.sleep(.1)
+                check(sql("select points from attribute where account_id=? and code='abs_3'",(aid,))==[(3,)],"Slime registra tres bajas de zombi")
+                before_buff=slime.buff_packets
+                slime.command("/habilidad usar")
+                slime.until("Habilidad enviada")
+                check(slime.buff_packets>=before_buff+2,"Slime recibe regeneración y adaptación de zombi")
+    check(sql("select count(*) from profile where race!='sin_elegir'")==[(13,)],"diez nuevas razas, cuentas auxiliares y perfil histórico")
     check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[],"integridad tras las fases 4 y 6")
 
 if __name__=="__main__":

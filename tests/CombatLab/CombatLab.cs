@@ -34,19 +34,20 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
             var first=TShock.Players.FirstOrDefault(p=>p is { IsLoggedIn:true,Active:true } && p.Name==request.First);
             var last=TShock.Players.FirstOrDefault(p=>p is { IsLoggedIn:true,Active:true } && p.Name==request.Last);
             if(first==null || last==null) throw new InvalidOperationException("Jugadores de laboratorio ausentes.");
-            if(request.Mode=="hp")
+            if(request.Mode.StartsWith("hp",StringComparison.Ordinal))
             {
-                Main.dayTime=true;
+                Main.dayTime=request.Mode!="hp-night";
+                if(request.Mode=="hp-jungle") last.TPlayer.ZoneJungle=true;
                 Console.WriteLine($"[OriginsCombatLab] HP {last.Name} {last.TPlayer.statLife}/{last.TPlayer.statLifeMax}");
                 return;
             }
             int x=Math.Clamp((int)last.TPlayer.position.X+40,32,Main.maxTilesX*16-32);
             int y=Math.Clamp((int)last.TPlayer.position.Y,32,Main.maxTilesY*16-32);
-            int id=NPC.NewNPC(new EntitySource_DebugCommand(),x,y,1);
+            int id=NPC.NewNPC(new EntitySource_DebugCommand(),x,y,request.Mode=="health-zombie"?3:1);
             if(id<0||id>=Main.maxNPCs) throw new InvalidOperationException("No se creó el NPC.");
             var npc=Main.npc[id];
             npc.SpawnedFromStatue=request.Mode=="statue";
-            if(request.Mode=="health") { Main.dayTime=true; npc.life=npc.lifeMax=200; }
+            if(request.Mode.StartsWith("health",StringComparison.Ordinal)) { Main.dayTime=request.Mode!="health-night"; npc.life=npc.lifeMax=200; }
             int before=npc.life;
             npc.StrikeNPC(5,0,1,false,false,0,first.TPlayer);
             int middle=npc.life;
