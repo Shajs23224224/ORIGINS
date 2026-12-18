@@ -1,3 +1,4 @@
+using OTAPI;
 using Origins.Core;
 using Origins.Application;
 using Origins.Data;
@@ -74,8 +75,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                            () => ServerApi.Hooks.GameUpdate.Deregister(this, Update));
                 hooks.Bind(() => ServerApi.Hooks.ServerLeave.Register(this, Leave),
                            () => ServerApi.Hooks.ServerLeave.Deregister(this, Leave));
-                hooks.Bind(() => OTAPI.HookEvents.Terraria.NPC.StrikeNPC += EngineStrike,
-                           () => OTAPI.HookEvents.Terraria.NPC.StrikeNPC -= EngineStrike);
+                hooks.Bind(() => HookEvents.Terraria.NPC.StrikeNPC += EngineStrike,
+                           () => HookEvents.Terraria.NPC.StrikeNPC -= EngineStrike);
                 hooks.Bind(() => ServerApi.Hooks.NpcKilled.Register(this, Killed),
                            () => ServerApi.Hooks.NpcKilled.Deregister(this, Killed));
                 hooks.Bind(() => PlayerHooks.PlayerPostLogin += Login, () => PlayerHooks.PlayerPostLogin -= Login);
@@ -231,7 +232,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
 
     // OTAPI invoca este evento antes del método de Terraria. Ejecutar el original exactamente
     // una vez, conservando su retorno y midiendo HP efectivo. No tocar golpes ajenos o cancelados.
-    private void EngineStrike(NPC npc,OTAPI.HookEvents.Terraria.NPC.StrikeNPCEventArgs args)
+    private void EngineStrike(NPC npc,HookEvents.Terraria.NPC.StrikeNPCEventArgs args)
     {
         var core=_core;
         if(!args.ContinueExecution || core?.Config is not { } rules || !_worldReady ||
