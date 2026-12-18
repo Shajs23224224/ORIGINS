@@ -1,6 +1,6 @@
-# ORIGINS 0.3.0 · Fase 3
+# ORIGINS 0.6.0-dev · Fases 4–6
 
-**Cada cuenta registrada tiene su propia ficha.** El primer inicio de sesión crea un perfil de nivel 1, con raza «Sin elegir», sin XP, sangre, Determinación, puntos ni habilidades. Las siguientes conexiones recuperan el perfil por la cuenta de TShock. Se contabilizan visitas, tiempo conectado y tiempo con vida. Las estadísticas raciales permanecen en observación.
+**Cada cuenta registrada tiene su propia ficha.** El primer inicio de sesión crea un perfil de nivel 1, con raza «Sin elegir», sin XP, sangre, Determinación, puntos ni habilidades. Las siguientes conexiones recuperan el perfil por la cuenta de TShock. Se contabilizan visitas, tiempo conectado y tiempo con vida. La elección y progresión racial están disponibles; la curación personalizada permanece en observación.
 
 ## Instalación y actualización
 
@@ -29,7 +29,7 @@ La consola usa los mismos comandos sin la barra, excepto el perfil personal que 
 
 - `tshock/Origins/perfiles.sqlite` contiene las fichas de la fase 3. Si configuraste `-configpath`, busca la carpeta Origins dentro de esa ruta.
 - `tshock/Origins/observacion.sqlite` se deja intacta para que las pruebas de la fase 2 permanezcan aisladas. Esa versión no guardaba progreso real.
-- `tshock/Origins/vampiro.json` conserva los parámetros previos de la simulación. El modo `observe` se refiere a los efectos de juego. El guardado de perfiles sí está activo. La fase 4 añadirá la elección de raza.
+- `tshock/Origins/vampiro.json` conserva los parámetros previos de la simulación. El modo `observe` se refiere a la curación personalizada; selección, progresión y habilidades nativas tienen su propia lógica y permisos.
 - No se almacenan contraseñas, IP, UUID del dispositivo, inventarios ni nombres de personajes en la base de Origins. Se emplean el ID de cuenta y el dato de registro que proporciona TShock. Usa una base por instancia y conserva su correspondencia con la base de usuarios. Si el registro difiere, el perfil se aísla. Un registro ausente en cuentas antiguas reduce la capacidad de detectar IDs reutilizados.
 
 ## Guardado y recuperación
@@ -56,7 +56,7 @@ python3 tests/Integration/smoke.py
 
 La salida queda en `src/bin/Release/net9.0/Origins.dll`. Las pruebas de integración requieren Linux x64 y Python 3.10 o superior. Preparan un TShock temporal en 127.0.0.1, crean cuentas efímeras y generan un mundo pequeño. Si pasas un .wld compatible como primer argumento se ensaya con una copia. El guion usa el protocolo 326 y los mensajes en inglés de la distribución de referencia. Los archivos `tests/check.py` y `tests/audit.py` son verificaciones históricas de los esquemas 1 y 2. Los registros de esta entrega se encuentran en `docs/evidencia`.
 
-[Continuar: Fase 4](docs/Informe-Origins-0.3.0.html#continuar)
+[Informe histórico de fase 3](docs/Informe-Origins-0.3.0.html)
 
 ## ORIGINS 0.6.0-dev
 Desarrollo de fases 4–6: consulta [alcance, razas, comandos y límites](docs/FASES-4-5-6.md).

@@ -51,8 +51,7 @@ El administrador concede `origins.skill` y, selectivamente,
 No se activa la curación de golpe, regeneración nocturna personalizada,
 decaimiento de sangre, transformación ni copia de poderes. Las mecánicas
 de curación permanecen en observación hasta verificar sincronización real
-de HP. El combate debe probarse además con ataques reales, concurrencia,
-proyectiles y jefes. No se garantiza compatibilidad con otros plugins que
+de HP. La suite incluye un complemento separado de laboratorio que invoca el método real de combate del servidor con dos cuentas y comprueba la exclusión de estatuas. Quedan pendientes pruebas con ataques de clientes reales, concurrencia intensiva, proyectiles y jefes. No se garantiza compatibilidad con otros plugins que
 intercepten el mismo método. Las pruebas de dominio y la integración de
 comandos no sustituyen pruebas manuales Android. Los registros de GitHub
 Actions son la evidencia de la compilación y pruebas ejecutadas.

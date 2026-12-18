@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Origins.CombatLab</AssemblyName>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="TShockAPI" HintPath="$(TSHOCK_DIR)/ServerPlugins/TShockAPI.dll" Private="false" />
+    <Reference Include="TerrariaServer" HintPath="$(TSHOCK_DIR)/bin/TerrariaServer.dll" Private="false" />
+    <Reference Include="OTAPI" HintPath="$(TSHOCK_DIR)/bin/OTAPI.dll" Private="false" />
+    <Reference Include="OTAPI.Runtime" HintPath="$(TSHOCK_DIR)/bin/OTAPI.Runtime.dll" Private="false" />
+  </ItemGroup>
+</Project>

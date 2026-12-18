@@ -279,6 +279,11 @@ def smoke(lab):
     finally:
         dbcon.close()
 
+    # El complemento de laboratorio se compila y se instala solo en la instancia temporal.
+    lab_project=Path(__file__).resolve().parents[1]/"CombatLab/CombatLab.csproj"
+    subprocess.run(["dotnet","build",str(lab_project),"-c","Release","-m:1",
+                    "-p:UseSharedCompilation=false","-p:RestorePackagesWithLockFile=false"],check=True)
+    shutil.copy2(lab_project.parent/"bin/Release/net9.0/Origins.CombatLab.dll",plugins/"Origins.CombatLab.dll")
     # Real TShock, 10 cuentas nuevas, sin modificar directamente sus datos raciales.
     races=("humano","vampiro","demonio","angel","elfo","no_muerto","licantropo","draconido","enano","slime")
     with run(lab,4,clients) as (cmd,connect):
@@ -295,6 +300,10 @@ def smoke(lab):
             anchor.until("No hay elección válida")
             check(True,"exclusión de Slime sin permiso y cancelación de elección")
             cmd("!group addperm default origins.race.slime origins.skill","Group default has been modified successfully")
+            anchor.command("/raza elegir humano")
+            anchor.until("Usa /raza confirmar")
+            anchor.command("/raza confirmar")
+            anchor.until("Raza confirmada: humano")
             for idx,race in enumerate(races):
                 name="OrigenRaza"+str(idx)
                 with connect(name) as player:
@@ -325,7 +334,22 @@ def smoke(lab):
                 slime.command("/habilidad usar")
                 slime.until("Enfriamiento")
                 check(True,"Slime conserva identidad y enfriamiento al reconectar")
-    check(sql("select count(*) from profile where race!='sin_elegir'")==[(11,)],"diez nuevas razas más perfil histórico")
+                first_lab=account("OriginsCuatro")
+                last_lab=account("OrigenRaza9")
+                before=sql("select xp from profile where account_id=?",(last_lab,))[0][0]
+                cmd("!originslab OriginsCuatro OrigenRaza9 normal",r"caso normal HP .*finalizado")
+                limit=time.monotonic()+5
+                while time.monotonic()<limit and sql("select xp from profile where account_id=?",(last_lab,))!=[(before+5,)]:
+                    time.sleep(.1)
+                check(sql("select xp from profile where account_id=?",(last_lab,))==[(before+5,)] and
+                      sql("select xp from profile where account_id=?",(first_lab,))==[(0,)] and
+                      sql("select points from attribute where account_id=? and code='abs_1'",(last_lab,))==[(1,)],
+                      "combate en el motor real: dos atacantes, XP y absorción solo para quien da el golpe final")
+                cmd("!originslab OriginsCuatro OrigenRaza9 statue",r"caso statue HP .*finalizado")
+                time.sleep(.5)
+                check(sql("select xp from profile where account_id=?",(last_lab,))==[(before+5,)],
+                      "enemigo de estatua excluido de la recompensa")
+    check(sql("select count(*) from profile where race!='sin_elegir'")==[(12,)],"diez nuevas razas, cuenta auxiliar y perfil histórico")
     check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[],"integridad tras las fases 4 y 6")
 
 if __name__=="__main__":
