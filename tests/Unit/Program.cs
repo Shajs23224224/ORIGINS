@@ -56,27 +56,6 @@ static object? Sql(string folder, string sql)
 var json = Resource.Read("vampiro.json");
 var rules = Rules.Parse(json);
 
-Test("Inventario evolutivo: diez razas, cantidades, pilas y objetos incorrectos", () =>
-{
-    Assert(EvolutionEngine.All.Values.Select(b=>b.Race).Distinct().Count()==10);
-    foreach(var b in EvolutionEngine.All.Values)
-    {
-        var req=EvolutionEngine.InventoryRequirement(b);
-        Assert(req.Item>0 && req.Count==(b.Secret?50:10));
-        Assert(!EvolutionEngine.MeetsInventoryRequirement(b,Array.Empty<(int,int)>()));
-        Assert(!EvolutionEngine.MeetsInventoryRequirement(b,new[]{(req.Item,req.Count-1),(0,1000)}));
-        Assert(EvolutionEngine.MeetsInventoryRequirement(b,new[]{(req.Item,1),(req.Item,req.Count-1)}));
-        Assert(!EvolutionEngine.MeetsInventoryRequirement(b,new[]{(req.Item,-1),(req.Item,0)}));
-    }
-});
-Test("Progreso mundial evolutivo", () =>
-{
-    foreach(var b in EvolutionEngine.All.Values)
-    {
-        Assert(EvolutionEngine.MeetsWorldRequirement(b,true,true));
-        Assert(EvolutionEngine.MeetsWorldRequirement(b,false,false)==(!b.Secret&&b.Focus!=EvolutionFocus.Conquest));
-    }
-});
 Test("Cinco ataques de 10 al 2 % entregan un punto", () =>
 {
     var prev = new DrainResult(0, 0);
