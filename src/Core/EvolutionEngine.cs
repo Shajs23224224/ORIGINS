@@ -80,6 +80,19 @@ internal static class EvolutionEngine
      (65,"Supremo"),(80,"Legendario"),(90,"Semidiós"),(100,"Divino")];
     public static readonly EvolutionMission[] Missions=
     [new("caceria","Cacería racial",1,25,100),new("elite","Desafío de élites",2,10,500),new("conquista","Conquista de jefes",4,3,1000)];
+    private static readonly (int Level,string Name)[] VampireHierarchy=
+    [(1,"Vampiro recién nacido"),(10,"Vampiro joven"),(20,"Vampiro adulto"),
+     (35,"Vampiro superior"),(50,"Vampiro noble"),(65,"Vampiro ancestral"),
+     (80,"Nosferatu"),(90,"Emperador Vampiro"),(100,"Dios de la Sangre")];
+    public static string? RacialHierarchy(Progress p)=>p.Race=="vampiro"
+        ?VampireHierarchy.Last(x=>x.Level<=Math.Clamp(p.Level,1,100)).Name:null;
+    public static readonly IReadOnlyList<string> VampireSpecializations=
+        Array.AsReadOnly(new[]{"Berserker","Noble","Sanguíneo"});
+    // Eligibility evidence only: unlocking remains disabled until persistent counters
+    // and the complete original requirements are verified.
+    public static bool VampirePrimordialMilestones(long absorbedHp,int bloodMoons)
+        => absorbedHp>=100000 && bloodMoons>=30;
+
     public static string Rank(int level)=>Ranks.LastOrDefault(x=>x.Level<=Math.Clamp(level,1,100)).Name??"Despertar";
 
     private static readonly (string Race,string Hunt,string Conquest,string Secret)[] Names=
@@ -122,6 +135,7 @@ internal static class EvolutionEngine
     public static string Name(Progress p)=>Current(p)?.Id??"lineal";
     public static int Bonus(Progress p,EnemyClass kind,bool mission)
     {
+        if(p.Race=="vampiro") return 0; // unapproved legacy branch bonuses suspended
         return Current(p)?.Focus switch
         {
             EvolutionFocus.Hunt when !mission&&kind is EnemyClass.Common or EnemyClass.Strong or EnemyClass.Elite=>20,
@@ -135,7 +149,7 @@ internal static class EvolutionEngine
     public static bool Eligible(Progress p,EvolutionBranch b)
     {
         var e=p.Evolution;
-        return p.Race==b.Race&&e.Branch==0&&p.Level>=b.Level&&p.Xp>=ExperienceEngine.Threshold(b.Level)
+        return p.Race!="vampiro"&&p.Race==b.Race&&e.Branch==0&&p.Level>=b.Level&&p.Xp>=ExperienceEngine.Threshold(b.Level)
             &&e.Kills>=b.Kills&&e.Elites>=b.Elites&&e.Bosses>=b.Bosses&&(e.Missions&b.MissionFlags)==b.MissionFlags;
     }
     public static (Change? Change,string Reason) Choose(Profile p,EvolutionBranch b,bool alive)
