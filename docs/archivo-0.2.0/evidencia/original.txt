@@ -1,0 +1,1 @@
+SQLite y configuración inicial OK

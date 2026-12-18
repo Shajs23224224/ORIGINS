@@ -1,0 +1,515 @@
+using Origins.Application;
+using Microsoft.Data.Sqlite;
+using Origins.Core;
+using Origins.Data;
+using Origins.Domain;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+var total = 0;
+var failed = 0;
+var root = Path.Combine(Path.GetTempPath(), $"origins-tests-{Guid.NewGuid():N}");
+Directory.CreateDirectory(root);
+
+void Test(string title, Action action)
+{
+    total++;
+    try
+    {
+        action();
+        Console.WriteLine($"OK {total:00} | {title}");
+    }
+    catch (Exception e)
+    {
+        failed++;
+        Console.Error.WriteLine($"FALLO {total:00} | {title} | {e}");
+    }
+}
+static void Assert(bool test)
+{
+    if (!test) throw new Exception("Condición incumplida.");
+}
+static void Throws<T>(Action action) where T : Exception
+{
+    try { action(); }
+    catch (T) { return; }
+    throw new Exception("Faltó " + typeof(T).Name);
+}
+string Fresh()
+{
+    var path = Path.Combine(root, Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(path);
+    return path;
+}
+static object? Sql(string folder, string sql)
+{
+    using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = Path.Combine(folder, Database.FileName), Pooling = false, ForeignKeys = true
+    }.ToString());
+    db.Open();
+    using var cmd = db.CreateCommand();
+    cmd.CommandText = sql;
+    return cmd.ExecuteScalar();
+}
+var json = Resource.Read("vampiro.json");
+var rules = Rules.Parse(json);
+
+Test("Cinco ataques de 10 al 2 % entregan un punto", () =>
+{
+    var prev = new DrainResult(0, 0);
+    for (int i = 1; i <= 5; i++)
+    {
+        prev = Drain.Calculate(10, 200, prev.Carry, 100, 10);
+        Assert(prev == new DrainResult(i / 5, i * 2000 % 10000));
+    }
+});
+Test("100 al 2 % da 2 HP", () => Assert(Simulation.Preview(rules,100,500,250,400,50,false,0) == new DrainResult(2,0)));
+Test("Límite crítico inclusivo", () =>
+{
+    Assert(Simulation.Preview(rules,100,500,101,400,50,false,0).RequestedHp == 2);
+    Assert(Simulation.Preview(rules,100,500,100,400,50,false,0).RequestedHp == 5);
+});
+Test("Sobreimpacto limitado a los 8 HP restantes del enemigo", () =>
+    Assert(Simulation.Preview(rules,500,8,250,400,50,false,0) == new DrainResult(0,1600)));
+Test("A 399/400 HP solo se solicita un punto y se limpia el resto", () =>
+    Assert(Simulation.Preview(rules,500,600,399,400,50,false,0,9000) == new DrainResult(1,0)));
+Test("Frenesí con 4 puntos del cupo ya consumidos", () =>
+    Assert(Simulation.Preview(rules,160,300,80,400,35,true,4) == new DrainResult(6,0)));
+Test("Sin sangre, muerto, a vida completa o sin cupo", () =>
+{
+    foreach (var pair in new[] { (25,0,1),(0,10,0),(400,10,0),(120,10,10) })
+        Assert(Simulation.Preview(rules,100,500,pair.Item1,400,pair.Item2,false,pair.Item3,100) == default);
+});
+Test("Rechaza entradas negativas y tasas imposibles", () =>
+{
+    Throws<ArgumentOutOfRangeException>(()=>Drain.Calculate(-1,200,0,1,1));
+    Throws<ArgumentOutOfRangeException>(()=>Drain.Calculate(1,10001,0,1,1));
+    Throws<ArgumentOutOfRangeException>(()=>Drain.Calculate(1,0,10000,1,1));
+});
+Test("Aritmética de 64 bits", () => Assert(Drain.Calculate(int.MaxValue,10000,9999,int.MaxValue,int.MaxValue)
+    == new DrainResult(int.MaxValue,0)));
+Test("10 000 combinaciones deterministas comparadas con decimal", () =>
+{
+    var random = new Random(621);
+    for (var i = 0; i < 10000; i++)
+    {
+        int hit=random.Next(2000), rate=random.Next(10001), carry=random.Next(10000);
+        int gap=random.Next(1000), budget=random.Next(1000);
+        var raw = (hit * (decimal)rate + carry) / 10000m;
+        var limit = Math.Min(gap, budget);
+        var expected = new DrainResult((int)Math.Min(raw, limit),
+            raw >= limit ? 0 : (int)((raw - decimal.Truncate(raw))*10000));
+        Assert(Drain.Calculate(hit,rate,carry,gap,budget) == expected);
+    }
+});
+Test("Configuración incrustada", () => Assert(rules.Mode=="observe" && rules.Stages.Length==2 && !rules.Drain.Pvp));
+void Reject(string name, Action<JsonNode> edit)
+{
+    Test(name, () =>
+    {
+        var node = JsonNode.Parse(json)!;
+        edit(node);
+        try { _ = Rules.Parse(node.ToJsonString()); }
+        catch (Exception e) when (e is InvalidDataException or JsonException) { return; }
+        throw new Exception("Se admitió una regla inválida.");
+    });
+}
+Reject("Modo activo no admitido", n=>n["mode"]="live");
+Reject("Parámetro desconocido", n=>n["typo"]=5);
+Reject("Falta la tasa base", n=>n["drain"]!.AsObject().Remove("baseBps"));
+Reject("Etapa nula", n=>n["stages"]![1]=null);
+Reject("Umbrales de XP repetidos", n=>n["stages"]![1]!["xp"]=0);
+Reject("ID de etapa repetido", n=>n["stages"]![1]!["id"]="inicial");
+Reject("Tasa fuera del límite", n=>n["frenzy"]!["bonusBps"]=int.MaxValue);
+Reject("PvP deshabilitado", n=>n["drain"]!["pvp"]=true);
+Reject("Coste mayor que la reserva", n=>n["frenzy"]!["cost"]=101);
+Reject("Intervalo de regeneración nulo", n=>n["night"]!["periodSeconds"]=0);
+Reject("Sección nula", n=>n["drain"]=null);
+Test("Claves JSON duplicadas", () => Throws<InvalidDataException>(() => Rules.Parse("{\"mode\":\"observe\","+json.TrimStart()[1..])));
+Test("Archivo truncado de un byte", () =>
+{
+    var folder=Fresh();
+    File.WriteAllText(Path.Combine(folder,ConfigFile.FileName), "{");
+    Throws<InvalidDataException>(()=>ConfigFile.Open(folder,true));
+});
+Test("Configuración superior a 64 KiB", () =>
+{
+    var folder=Fresh();
+    File.WriteAllText(Path.Combine(folder,ConfigFile.FileName), new string(' ',65537));
+    Throws<InvalidDataException>(()=>ConfigFile.Open(folder,true));
+});
+Test("Arranque, recarga válida, rechazo y conservación en memoria", () =>
+{
+    var folder=Fresh();
+    using var runtime = new Runtime(folder);
+    runtime.Load(true);
+    var path=Path.Combine(folder,ConfigFile.FileName);
+    var node=JsonNode.Parse(json)!;
+    node["drain"]!["baseBps"]=300;
+    File.WriteAllText(path,node.ToJsonString());
+    runtime.Load(false);
+    var accepted=runtime.Config;
+    Assert(accepted!.Drain.BaseBps==300);
+    File.WriteAllText(path,"{x");
+    Throws<JsonException>(()=>runtime.Load(false));
+    Assert(ReferenceEquals(accepted,runtime.Config) && File.ReadAllText(path)=="{x");
+    File.Delete(path);
+    Throws<FileNotFoundException>(()=>runtime.Load(false));
+    Assert(ReferenceEquals(accepted,runtime.Config) && !File.Exists(path));
+});
+Test("Un arranque con archivo roto suspende y permite recuperar", () =>
+{
+    var folder=Fresh();
+    using var runtime=new Runtime(folder);
+    var path=Path.Combine(folder,ConfigFile.FileName);
+    File.WriteAllText(path,"{x");
+    Throws<JsonException>(()=>runtime.Load(true));
+    Assert(runtime.Config==null && !File.Exists(Path.Combine(folder,Database.FileName)));
+    File.WriteAllText(path,json);
+    runtime.Load(false);
+    Assert(runtime.Config!=null);
+    runtime.Dispose();
+    Assert(runtime.Config==null);
+    Throws<ObjectDisposedException>(()=>runtime.Load(false));
+});
+Test("No duplica sesiones ni recicla identidades", () =>
+{
+    var book = new SessionBook();
+    var first=book.Open(2,11)!.Value;
+    Assert(book.Open(2,11)==first && book.Open(3,11)==null && book.Count==1);
+    book.Close(2);
+    book.Close(2);
+    var second=book.Open(2,11)!.Value;
+    Assert(second!=first && !book.Current(2,first) && book.Current(2,second));
+    Assert(book.Open(-1,2)==null && book.Open(255,1)==null && book.Open(3,0)==null);
+    book.Clear();
+    Assert(book.Count==0);
+});
+Test("Reemplazo de cuenta en la misma ranura", () =>
+{
+    var book = new SessionBook();
+    var old=book.Open(0,1)!.Value;
+    _=book.Open(0,2);
+    Assert(!book.Current(0,old) && book.Open(1,1)!=null && book.Count==2);
+});
+Test("Pulsos con pausa y sin ráfaga de recuperación", () =>
+{
+    var p=new Pulse(1000);
+    Assert(p.Due(0) && !p.Due(999) && p.Due(1000) && p.Due(7256) && !p.Due(7256) && !p.Due(8255) && p.Due(8256));
+});
+Test("Baja inversa, idempotente y tolerante a fallo de un evento", () =>
+{
+    var log="";
+    using var hooks=new Subscriptions(e=>log+="!");
+    hooks.Bind(()=>log+="a",()=>log+="A");
+    hooks.Bind(()=>log+="b",()=>throw new InvalidOperationException());
+    hooks.Bind(()=>log+="c",()=>log+="C");
+    Throws<InvalidOperationException>(()=>hooks.Bind(()=>throw new InvalidOperationException(),()=>log+="D"));
+    hooks.Dispose(); hooks.Dispose();
+    Assert(log=="abcC!A");
+});
+Test("SQLite arranque repetible y sin filas de jugadores", () =>
+{
+    var folder=Fresh();
+    Database.Prepare(folder);
+    Database.Prepare(folder);
+    Assert(Equals(Sql(folder,"pragma user_version"),3L));
+    Assert(Equals(Sql(folder,"select count(*) from profile"),0L));
+    Assert(Equals(Sql(folder,"pragma integrity_check"),"ok"));
+});
+Test("Migración 1 a 3 conserva perfil, habilidad y mutación", () =>
+{
+    var folder=Fresh();
+    Sql(folder,Resource.Read("001.sql"));
+    Sql(folder,"insert into profile values (42,'vampiro','inicial',29,72,59999,2); insert into ability values(42,'test',50); insert into mutation values('init',42,'a',1,2)");
+    Database.Prepare(folder);
+    Database.Prepare(folder);
+    Assert(Equals(Sql(folder,"select count(*) from profile join ability using(account_id) join mutation using(account_id) where xp=29 and blood=72 and online_ms=59999 and ready_utc=50 and operation_id='init'"),1L));
+});
+Test("Migración inválida revierte y preserva versión y dato original", () =>
+{
+    var folder=Fresh();
+    Sql(folder,Resource.Read("001.sql"));
+    Sql(folder,"insert into profile(account_id,race,stage,xp) values(42,'vampiro','inicial','error')");
+    Throws<SqliteException>(()=>Database.Prepare(folder));
+    Assert(Equals(Sql(folder,"pragma user_version"),1L));
+    Assert(Equals(Sql(folder,"select xp from profile where account_id=42"),"error"));
+    Assert(Equals(Sql(folder,"pragma application_id"),0L));
+});
+Test("Base ajena sin versión se conserva", () =>
+{
+    var folder=Fresh();
+    Sql(folder,"create table externa(a integer);insert into externa values(8);");
+    Throws<InvalidDataException>(()=>Database.Prepare(folder));
+    Assert(Equals(Sql(folder,"select a from externa"),8L));
+});
+Test("Base futura y esquema alterado rechazados", () =>
+{
+    var folder=Fresh();
+    Database.Prepare(folder);
+    Sql(folder,"pragma user_version=15;");
+    Throws<InvalidDataException>(()=>Database.Prepare(folder));
+    Sql(folder,"pragma user_version=3;alter table profile add column z integer");
+    Throws<InvalidDataException>(()=>Database.Prepare(folder));
+});
+Test("Integridad referencial, unicidad y límites de sangre en v3", () =>
+{
+    var folder=Fresh();
+    Database.Prepare(folder);
+    Sql(folder,"insert into profile(account_id,race,stage) values(1,'vampiro','inicial'); insert into mutation values('x',1,'test',1,0,NULL)");
+    foreach(var invalid in new[] {"insert into ability(account_id,code,ready_utc) values(2,'a',0)", "insert into mutation values('x',1,'test',1,1,NULL)",
+             "insert into mutation values('y',1,'test',1,0,NULL)", "update profile set blood=-1","update profile set blood=101"})
+        Throws<SqliteException>(()=>Sql(folder,invalid));
+    Assert(Equals(Sql(folder,"select blood from profile"),50L));
+});
+static Visit Player(long id = 12, string registered = "2026-12-18T18:10:00")
+    => new(new Account(id, registered), Guid.NewGuid());
+static Profile Join(ProfileStore store, Visit visit) => store.Checkpoint(visit,new ClockSample(0,0,200),true);
+static Change BuildChange(Profile profile)
+{
+    var state = profile.State with { Race="vampiro",Stage="joven",Xp=1789,Level=21,
+        Blood=68,FreePoints=5, Determination=25,
+        Attributes=profile.State.Attributes.Add("fuerza",3).Add("vitalidad",12),
+        Abilities=profile.State.Abilities.Add("frenesi",new Skill(2,2090000010)) };
+    return new Change(Guid.NewGuid(),"prueba",profile.Revision,state);
+}
+string Db()
+{
+    string folder=Fresh();
+    Database.Prepare(folder);
+    return folder;
+}
+Test("Esquema 2 a 3 preserva sangre, acumulado, habilidad y revisión", () =>
+{
+    var folder=Fresh();
+    Sql(folder,Resource.Read("002.sql"));
+    Sql(folder,"insert into profile values(12,'vampiro','inicial',100,49,27123,2); insert into ability values(12,'frenesi',500);");
+    Database.Prepare(folder);
+    using var store=new ProfileStore(folder);
+    var snap=Join(store,Player());
+    Assert(snap.Alive==27123 && snap.Revision==2 && snap.State.Blood==49 && snap.State.Abilities["frenesi"]==new Skill(1,500));
+});
+Test("Ficha inicial neutral, sin XP, puntos, sangre, atributos ni habilidades", () =>
+{
+    using var store=new ProfileStore(Db());
+    var s=Join(store,Player());
+    Assert(s.Visits==1 && s.Revision==0 && s.State is { Race:"sin_elegir",Level:1,Xp:0,Blood:0,FreePoints:0,Determination:0 });
+    Assert(s.State.Attributes.IsEmpty && s.State.Abilities.IsEmpty);
+});
+Test("Repetición y atraso de una escritura no duplican reloj ni visitas", () =>
+{
+    var owner=Player();
+    using var store=new ProfileStore(Db());
+    var a=new ClockSample(10000,9800,220);
+    store.Checkpoint(owner,a,true);
+    store.Checkpoint(owner,a,true);
+    var s=store.Checkpoint(owner,new ClockSample(9000,8900,219),false);
+    Assert(s.Visits==1 && s.Connected==10000 && s.Alive==9800 && s.SeenUtc==220);
+});
+Test("Reconexión inmediata conserva fracciones sin contabilizar tiempo fuera de línea", () =>
+{
+    var folder=Db();
+    using var store=new ProfileStore(folder);
+    var v=Player();
+    store.Checkpoint(v,new ClockSample(80000,59999,200),true);
+    var s=store.Checkpoint(Player(),new ClockSample(21,11,400000),true);
+    Assert(s.Visits==2 && s.Alive==60010 && s.Connected==80021 && Equals(Sql(folder,"select online_ms from profile"),10L));
+    Throws<InvalidDataException>(()=>store.Checkpoint(v,new ClockSample(90000,65000,400002),false));
+});
+Test("Un ID reutilizado con registro diferente no recibe el perfil anterior", () =>
+{
+    using var store=new ProfileStore(Db());
+    var owner=Player();
+    Join(store,owner);
+    Throws<InvalidDataException>(()=>Join(store,Player(12,"otra-fecha")));
+    Assert(Join(store,owner).Visits==1);
+});
+Test("Se rechazan tiempos negativos y tiempo vivo imposible", () =>
+{
+    using var store=new ProfileStore(Db());
+    var owner=Player();
+    Throws<InvalidDataException>(()=>store.Checkpoint(owner,new ClockSample(-1,0,50),true));
+    store.Checkpoint(owner,new ClockSample(100,50,200),true);
+    Throws<InvalidDataException>(()=>store.Checkpoint(owner,new ClockSample(120,80,210),false));
+});
+Test("Recuperación de ficha completa tras cerrar y reabrir SQLite", () =>
+{
+    var folder=Db();
+    using (var store=new ProfileStore(folder))
+    {
+        var v=Player();
+        var op=BuildChange(Join(store,v));
+        Assert(store.Apply(v,op,201).Result==Commit.Saved);
+        store.Checkpoint(v,new ClockSample(10000,9500,210),false);
+    }
+    Database.Prepare(folder);
+    using var next=new ProfileStore(folder);
+    var p=Join(next,Player());
+    Assert(p.Revision==1 && p.Visits==2 && p.Connected==10000 && p.Alive==9500 && p.State is
+        { Race:"vampiro",Stage:"joven",Xp:1789,Level:21,Blood:68,Determination:25,FreePoints:5 });
+    Assert(p.State.Attributes["vitalidad"]==12 && p.State.Attributes["fuerza"]==3);
+    Assert(p.State.Abilities["frenesi"]==new Skill(2,2090000010));
+});
+Test("Reintento idéntico aplica una sola vez y una colisión de clave devuelve conflicto", () =>
+{
+    var folder=Db();
+    using var store=new ProfileStore(folder);
+    var v=Player();
+    var op=BuildChange(Join(store,v));
+    store.Apply(v,op,201);
+    Assert(store.Apply(v,op,205).Result==Commit.Duplicate);
+    var other=op with { Next=op.Next with { Xp=50000 } };
+    Assert(store.Apply(v,other,206).Result==Commit.Conflict);
+    Assert(Equals(Sql(folder,"select count(*) from mutation"),1L) && Equals(Sql(folder,"select xp from profile"),1789L));
+});
+Test("Una revisión antigua no pisa progreso más reciente", () =>
+{
+    using var store=new ProfileStore(Db());
+    var v=Player();
+    var op=BuildChange(Join(store,v));
+    store.Apply(v,op,201);
+    var result=store.Apply(v,op with { OperationId=Guid.NewGuid(), Next=op.Next with { Blood=2 } },202);
+    Assert(result is { Result: Commit.Conflict, Current.Revision: 1, Current.State.Blood: 68 });
+});
+Test("Una habilidad inválida revierte toda la operación y su revisión", () =>
+{
+    var folder=Db();
+    using var store=new ProfileStore(folder);
+    var v=Player();
+    var op=BuildChange(Join(store,v));
+    var broken=op.Next with { Abilities=op.Next.Abilities.Add("invalida",new Skill(3,-1)) };
+    Throws<SqliteException>(()=>store.Apply(v,op with { Next=broken },201));
+    var snap=Join(store,v);
+    Assert(snap.Revision==0 && snap.State.FreePoints==0 && snap.State.Xp==0 && snap.State.Abilities.IsEmpty &&
+        snap.State.Attributes.IsEmpty && Equals(Sql(folder,"select count(*) from mutation"),0L));
+});
+static void DrainQueue(PlayerProfiles engine) => engine.FlushAsync().WaitAsync(TimeSpan.FromSeconds(12)).GetAwaiter().GetResult();
+Test("Guardado automático a los 30 s y distinción entre tiempo vivo y conectado", () =>
+{
+    long tick=0;
+    var folder=Db();
+    var account=Player().Owner;
+    using var engine=new PlayerProfiles(new ProfileStore(folder),_=>{},()=>tick);
+    engine.Track(0,account,true);
+    DrainQueue(engine);
+    tick=12000;
+    engine.Life(0,account.Id,false);
+    tick=23000;
+    engine.Life(0,account.Id,true);
+    tick=29999;
+    engine.Track(0,account,true);
+    DrainQueue(engine);
+    Assert(engine.Saves==1);
+    tick=30000;
+    engine.Track(0,account,true);
+    DrainQueue(engine);
+    Assert(engine.Saves==2 && engine.Failures==0 && engine.Inspect(0,account)?.Saved is { Connected:30000, Alive:19000 });
+    tick=30557;
+    engine.Close(0);
+    engine.Close(0);
+    DrainQueue(engine);
+    Assert(Equals(Sql(folder,"select played_ms from progress"),30557L) && Equals(Sql(folder,"select alive_ms from progress"),19557L));
+});
+Test("Dos conexiones de la misma cuenta no duplican crédito ni leen por otra ranura", () =>
+{
+    var folder=Db();
+    var account=Player().Owner;
+    using var engine=new PlayerProfiles(new ProfileStore(folder),_=>{});
+    var session=engine.Track(0,account,true);
+    Assert(session!=null && engine.Track(0,account,true)==session && engine.Track(1,account,true)==null);
+    DrainQueue(engine);
+    Assert(engine.Loaded==1 && engine.Inspect(1,account)==null && engine.Inspect(0,Player(42).Owner)==null);
+    Assert(Equals(Sql(folder,"select visits from progress"),1L));
+});
+Test("Una generación antigua no puede aplicar cambios tras reconectar", () =>
+{
+    var account=Player().Owner;
+    using var engine=new PlayerProfiles(new ProfileStore(Db()),_=>{});
+    var token=engine.Track(3,account,true)!.Value;
+    DrainQueue(engine);
+    var op=BuildChange(engine.Inspect(3,account)!.Value.Saved!);
+    engine.Close(3);
+    engine.Track(3,account,true);
+    DrainQueue(engine);
+    Throws<InvalidOperationException>(()=>engine.ApplyAsync(3,token,op));
+    Assert(engine.Inspect(3,account)?.Saved?.State.Xp==0);
+});
+Test("La cola confirma progreso completo y no se mezcla entre dos cuentas", () =>
+{
+    var folder=Db();
+    var first=Player(17).Owner; var second=Player(34).Owner;
+    using var engine=new PlayerProfiles(new ProfileStore(folder),_=>{});
+    var token=engine.Track(4,first,true)!.Value;
+    engine.Track(5,second,true);
+    DrainQueue(engine);
+    var op=BuildChange(engine.Inspect(4,first)!.Value.Saved!);
+    var ok=engine.ApplyAsync(4,token,op).GetAwaiter().GetResult();
+    Assert(ok.Result==Commit.Saved && engine.Inspect(4,first)?.Saved?.State.Level==21);
+    Assert(engine.Inspect(5,second)?.Saved?.State.Level==1);
+    engine.SaveAll();
+    engine.Close(4);
+    engine.Track(4,first,true);
+    DrainQueue(engine);
+    Assert(engine.Inspect(4,first)?.Saved is { Visits:2, State.Blood:68, State.Xp:1789 });
+});
+Test("Reutilización rápida de ranura y vaciado al cerrar sin pérdidas", () =>
+{
+    var folder=Db();
+    long now=0;
+    using (var engine=new PlayerProfiles(new ProfileStore(folder),_=>{},()=>now))
+    {
+        for(int i=0;i<100;i++)
+        {
+            engine.Track(2,Player(10+i%2).Owner,true);
+            now+=150;
+        }
+    }
+    Assert(Equals(Sql(folder,"select count(*) from progress where visits=50 and played_ms=7500"),2L));
+});
+Test("Persistencia al descargar el plugin con perfiles conectados", () =>
+{
+    long now=0;
+    var folder=Db();
+    using (var engine=new PlayerProfiles(new ProfileStore(folder),_=>{},()=>now))
+    {
+        for (int i=0;i<32;i++) engine.Track(i,Player(i+100).Owner,true);
+        now=7123;
+        engine.SaveAll();
+        now=19000;
+    }
+    Assert(Equals(Sql(folder,"select count(*) from progress where played_ms=19000 and visits=1"),32L));
+});
+Test("Bloqueo transitorio de SQLite aísla el perfil y permite reintentar", () =>
+{
+    var folder=Db();
+    long now=0;
+    var account=Player().Owner;
+    using var engine=new PlayerProfiles(new ProfileStore(folder),_=>{},()=>now);
+    using var locker=new SqliteConnection($"Data Source={Path.Combine(folder, Database.FileName)};Pooling=False");
+    locker.Open();
+    using(var locked=locker.BeginTransaction())
+    {
+        engine.Track(1,account,true);
+        DrainQueue(engine);
+        Assert(engine.Failures==1 && engine.Inspect(1,account)?.Error==true);
+        locked.Rollback();
+    }
+    now=1210;
+    engine.SaveAll();
+    DrainQueue(engine);
+    Assert(engine.Inspect(1,account) is { Error:false, Saved.Visits:1, Saved.Connected:1210 });
+});
+Test("El reloj parcial no concede ni consume sangre en observación", () =>
+{
+    var folder=Db();
+    using var store=new ProfileStore(folder);
+    var v=Player();
+    store.Apply(v,BuildChange(Join(store,v)),202);
+    var s=store.Checkpoint(v,new ClockSample(187000,121200,310),false);
+    Assert(s.State.Blood==68 && Equals(Sql(folder,"select online_ms from profile"),1200L));
+});
+
+Directory.Delete(root,true);
+Console.WriteLine($"Resultado | {total-failed}/{total} correctas | {failed} fallos");
+return failed == 0 ? 0 : 1;

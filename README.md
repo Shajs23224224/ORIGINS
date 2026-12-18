@@ -1,6 +1,59 @@
-# ORIGINS
-Plugin racial para Terraria / TShock 6.2.1.
+# ORIGINS 0.3.0 · Fase 3
 
-Estado: inicialización del repositorio. El código fuente v0.5.0-dev aún debe importarse. Las fases 4–6 no están certificadas.
+**Cada cuenta registrada tiene su propia ficha.** El primer inicio de sesión crea un perfil de nivel 1, con raza «Sin elegir», sin XP, sangre, Determinación, puntos ni habilidades. Las siguientes conexiones recuperan el perfil por la cuenta de TShock. Se contabilizan visitas, tiempo conectado y tiempo con vida. Las estadísticas raciales permanecen en observación.
 
-Compilación objetivo: .NET 9, Linux x64, pruebas unitarias y de integración con TShock 6.2.1. No publicar binarios como verificados hasta superar las pruebas.
+## Instalación y actualización
+
+1. Confirma la versión de TShock. La prueba se hizo en Linux x64 con TShock 6.2.1 para Terraria 1.4.5.8, TerrariaAPI 2.1, OTAPI 3.3.14 y .NET 9.
+2. Detén el servidor. Si ya usas Origins, guarda una copia de la DLL anterior y de la carpeta de datos. Reemplaza únicamente la DLL de Origins en `ServerPlugins`. Usa la del ZIP o la descarga individual, nunca ambas. Conserva `TShockAPI.dll` y los demás complementos.
+3. Inicia TShock. El registro debe mostrar `[Origins] Perfiles activos | SQLite v3`. En consola ejecuta `origins diagnostico`. Si quieres que cada personaje empiece de cero, comprueba que indique `SSC activo`. Origins respeta la configuración de TShock, incluidos los permisos de excepción de SSC.
+4. Entra al mundo, inicia sesión en TShock y escribe `/perfil`. Si ya había un comando con ese nombre, usa `/origins perfil`. Si acabas de entrar y ves «Perfil en carga», repite la consulta tras unos instantes.
+5. Sal y vuelve a entrar con la misma cuenta. Las visitas deben aumentar en una unidad y el tiempo total debe conservarse. Un reinicio ordenado también guarda las sesiones abiertas.
+
+El plugin se instala exclusivamente en el servidor. No distribuyas el código, las bases ni las pruebas en la carpeta de complementos. La compatibilidad se comprobó en el laboratorio, sin acceso al servidor del jugador o a su teléfono.
+
+## Comandos
+
+| Chat del jugador | Acceso | Para qué sirve |
+|---|---|---|
+| `/origins` o `/origins estado` | Público | Versión, estado y modo de efectos |
+| `/perfil` o `/origins perfil` | Cuenta autenticada | Consulta privada de la ficha propia |
+| `/origins diagnostico` | origins.admin | Sesiones, perfiles cargados, guardados, cola, errores y SSC |
+| `/origins guardar` | origins.admin | Solicita un guardado de las sesiones actuales |
+| `/origins recargar` | origins.admin | Aplica el JSON si es válido |
+| `/origins prueba` | origins.admin | Simula una absorción de vida sin modificar personajes |
+
+La consola usa los mismos comandos sin la barra, excepto el perfil personal que solo tiene sentido en el juego. El plugin no otorga permisos. `guardar` confirma una solicitud, no la finalización. Comprueba que sube el contador de guardados y que los fallos de datos siguen en cero. El número de pulsos puede quedarse quieto si el mundo está vacío.
+
+## Dónde se guarda el progreso
+
+- `tshock/Origins/perfiles.sqlite` contiene las fichas de la fase 3. Si configuraste `-configpath`, busca la carpeta Origins dentro de esa ruta.
+- `tshock/Origins/observacion.sqlite` se deja intacta para que las pruebas de la fase 2 permanezcan aisladas. Esa versión no guardaba progreso real.
+- `tshock/Origins/vampiro.json` conserva los parámetros previos de la simulación. El modo `observe` se refiere a los efectos de juego. El guardado de perfiles sí está activo. La fase 4 añadirá la elección de raza.
+- No se almacenan contraseñas, IP, UUID del dispositivo, inventarios ni nombres de personajes en la base de Origins. Se emplean el ID de cuenta y el dato de registro que proporciona TShock. Usa una base por instancia y conserva su correspondencia con la base de usuarios. Si el registro difiere, el perfil se aísla. Un registro ausente en cuentas antiguas reduce la capacidad de detectar IDs reutilizados.
+
+## Guardado y recuperación
+
+El inicio de sesión, el guardado periódico de 30 segundos y la salida pasan por un único escritor en segundo plano. Los pulsos dependen de la actualización del mundo. Las operaciones de progreso usan una revisión y una clave única. Un fallo revierte los datos de la operación completa. Un cambio en el tiempo conectado no consume revisiones de los atributos.
+
+Un cierre abrupto puede perder el tiempo desde el último guardado confirmado. Si una base permanece bloqueada o el disco está lleno, el último guardado puede fallar. Con la cuenta conectada, resuelve el bloqueo y solicita `origins guardar`. Verifica la consola y el diagnóstico antes de cerrar. El contador de errores es acumulativo desde el arranque. SQL de un servidor distinto, tablas incompletas y versiones incompatibles suspenden la apertura. Nunca borres la base como primer método de recuperación.
+
+Para respaldar, detén el servidor de manera ordenada y conserva la carpeta de datos de Origins junto con la base de usuarios correspondiente y la versión de la DLL. Para restaurar, detén el servidor, conserva la copia actual y repón los archivos compatibles. No renombres la base de observación para usarla como perfil. El esquema se crea automáticamente, sin ejecutar SQL manualmente.
+
+## Desarrollo y pruebas
+
+Los componentes principales son `src/Core/PlayerProfiles.cs` para coordinar sesiones y escrituras, `src/Data/ProfileStore.cs` para transacciones, `src/Integration/OriginsPlugin.cs` para TShock y `db/003.sql` para la migración. La siguiente fase puede enviar cambios inmutables mediante `ApplyAsync` usando la sesión y revisión actuales. El resultado se debe comprobar antes de anunciar éxito y solo debe responderse al dueño de esa generación de sesión.
+
+Para compilar, extrae [TShock 6.2.1](https://github.com/Pryaxis/TShock/releases/tag/v6.2.1) fuera del proyecto. En Linux extrae también el TAR. Usa el SDK .NET 9 y define `TSHOCK_DIR` con el directorio que contiene `bin` y `ServerPlugins`. Ejecuta desde la raíz del código.
+
+```bash
+export TSHOCK_DIR="/ruta/a/TShock"
+dotnet restore Origins.sln --locked-mode -m:1
+dotnet build Origins.sln -c Release --no-restore -m:1 -p:UseSharedCompilation=false
+dotnet tests/Unit/bin/Release/net9.0/Origins.Tests.dll
+python3 tests/Integration/smoke.py
+```
+
+La salida queda en `src/bin/Release/net9.0/Origins.dll`. Las pruebas de integración requieren Linux x64 y Python 3.10 o superior. Preparan un TShock temporal en 127.0.0.1, crean cuentas efímeras y generan un mundo pequeño. Si pasas un .wld compatible como primer argumento se ensaya con una copia. El guion usa el protocolo 326 y los mensajes en inglés de la distribución de referencia. Los archivos `tests/check.py` y `tests/audit.py` son verificaciones históricas de los esquemas 1 y 2. Los registros de esta entrega se encuentran en `docs/evidencia`.
+
+[Continuar: Fase 4](docs/Informe-Origins-0.3.0.html#continuar)

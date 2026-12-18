@@ -1,0 +1,52 @@
+SHA-256 6276a61d0e2577ee47b292733bf0efadb881951efcd94ee5aa09bfe2590aef68
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | configuración y SQLite creadas con la DLL sola
+    ORIGINS 0.2.0 | observe | fase 2 sin efectos raciales.
+    Simulación | 250/400 HP | daño 100 | base 200 pb | +2 HP teóricos | sin modificar al jugador.
+    ORIGINS | modo observe | SQLite v2 | SSC activo | mundo día
+    Sesiones 0 | entradas 0 | logout 0 | salidas 0 | pulsos 0
+    Señales | apariciones 0 | muertes 0 | golpes 0 | bajas NPC 0 | errores 0
+OK | SSC activo y esquema 2
+OK | consulta pública y denegación de tres operaciones administrativas
+    ORIGINS | modo observe | SQLite v2 | SSC activo | mundo día
+    Sesiones 2 | entradas 2 | logout 0 | salidas 0 | pulsos 3
+    Señales | apariciones 2 | muertes 0 | golpes 0 | bajas NPC 0 | errores 0
+OK | dos cuentas simultáneas, apariciones y pulsos
+    ORIGINS | se conserva la configuración anterior.
+    Simulación | 250/400 HP | daño 100 | base 200 pb | +2 HP teóricos | sin modificar al jugador.
+    ORIGINS | configuración validada y aplicada en observe.
+    Simulación | 250/400 HP | daño 100 | base 300 pb | +3 HP teóricos | sin modificar al jugador.
+OK | rechazo de JSON truncado sin perder reglas y recarga válida de 200 a 300 pb
+    ORIGINS | modo observe | SQLite v2 | SSC activo | mundo día
+    Sesiones 1 | entradas 2 | logout 1 | salidas 1 | pulsos 4
+    Señales | apariciones 2 | muertes 0 | golpes 0 | bajas NPC 0 | errores 1
+OK | una cuenta permanece al salir la otra
+    ORIGINS | modo observe | SQLite v2 | SSC activo | mundo día
+    Sesiones 2 | entradas 3 | logout 1 | salidas 1 | pulsos 5
+    Señales | apariciones 3 | muertes 0 | golpes 0 | bajas NPC 0 | errores 1
+OK | nuevo ingreso sin duplicar eventos
+    ORIGINS | modo observe | SQLite v2 | SSC activo | mundo día
+    Sesiones 0 | entradas 3 | logout 3 | salidas 3 | pulsos 6
+    Señales | apariciones 3 | muertes 0 | golpes 0 | bajas NPC 0 | errores 1
+OK | cero sesiones residuales
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+OK | arranque 2 con TShock 6.2.1 y Terraria 1.4.5.8
+    Simulación | 250/400 HP | daño 100 | base 300 pb | +3 HP teóricos | sin modificar al jugador.
+OK | el reinicio conserva la configuración editada
+OK | cierre 2 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 2
+OK | arranque 3 con TShock 6.2.1 y Terraria 1.4.5.8
+    ORIGINS 0.2.0 | suspendido | fase 2 sin efectos raciales.
+OK | el inicio con error no sobrescribe el fichero
+    ORIGINS | configuración validada y aplicada en observe.
+    Simulación | 250/400 HP | daño 100 | base 200 pb | +2 HP teóricos | sin modificar al jugador.
+    ORIGINS | modo observe | SQLite v2 | SSC activo | mundo día
+    Sesiones 1 | entradas 0 | logout 0 | salidas 0 | pulsos 2
+    Señales | apariciones 0 | muertes 0 | golpes 0 | bajas NPC 0 | errores 1
+OK | recuperación en caliente con cuenta ya conectada
+OK | cierre 3 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 3
+OK | integridad final de SQLite v2
+OK | cero perfiles, habilidades y mutaciones persistidos por Origins
+RESULTADO | Integración aprobada

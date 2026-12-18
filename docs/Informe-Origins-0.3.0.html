@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>ORIGINS 0.3.0 · Perfiles por cuenta</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#10161e;--panel:#17222d;--fg:#f1f5f7;--muted:#b9c9d6;--line:#34495c;--mint:#77ebc7;--gold:#ffd389}
+body{background:var(--paper);margin:0;color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:800px;margin:auto;padding:32px clamp(17px,5vw,44px) 52px}
+nav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:15px;font:bold 12px/1.6 ui-monospace,monospace;letter-spacing:.1em;color:var(--muted)}
+nav strong{color:var(--mint);letter-spacing:.22em}
+h1,h2,h3{line-height:1.16;letter-spacing:-.035em}h1{font-size:clamp(33px,6.5vw,52px);margin:14px 0 10px}
+h2{font-size:24px;margin:32px 0 14px}
+p{margin:8px 0 12px;color:var(--muted)}b{color:var(--fg)}
+.tag{color:var(--gold);margin:26px 0 0;font:bold 12px ui-monospace,monospace;letter-spacing:.13em}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:15px;background:var(--panel);margin:23px 0;overflow:hidden}
+.metrics div{padding:16px 10px;text-align:center}.metrics div+div{border-left:1px solid var(--line)}
+.metrics b{color:var(--mint);font-size:clamp(22px,5vw,35px);letter-spacing:-.05em;display:block;line-height:1.3}
+.metrics small{color:var(--muted);font-size:13px;display:block}
+.card{background:var(--panel);padding:18px;border-radius:14px;border:1px solid var(--line)}
+.card p:first-child{margin-top:0}.card p:last-child{margin-bottom:0}
+code,pre,textarea{font:14px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-word}
+code{color:var(--gold)}
+li{padding:5px 0 6px 5px}ol{padding-left:22px}li::marker{color:var(--mint);font-weight:700}
+details{border-top:1px solid var(--line);margin:0;padding:0}
+summary{font-weight:650;padding:16px 0;cursor:pointer}
+summary::marker{color:var(--mint)}
+pre{padding:14px;background:#0a1016;color:#d1e5ef;border-radius:10px;max-height:380px;overflow:auto}
+footer{margin-top:26px;border-top:1px solid var(--line)}
+button{font:700 17px system-ui,sans-serif;color:#08261d;border:0;padding:16px;background:var(--mint);border-radius:12px;cursor:pointer;width:100%;margin-top:12px}
+button:hover{background:#a3fadd}button:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+textarea{width:100%;resize:vertical;min-height:132px;color:var(--fg);background:#0a1016;border:1px solid var(--line);border-radius:10px;padding:10px}
+#estado{color:var(--mint)}
+@media(max-width:400px){.metrics div{padding:12px 4px}.metrics small{font-size:12px}nav{font-size:11px}}
+</style>
+</head>
+<body><main>
+<nav><strong>ORIGINS · 0.3.0</strong><span>18 DIC 2026 · TSHOCK 6.2.1</span></nav>
+<p class="tag">FASE 03 / 12</p>
+<h1>Perfiles por cuenta</h1>
+<p>Al iniciar sesión, cada jugador recupera su ficha privada. El servidor guarda las visitas, el tiempo conectado y el tiempo con vida. Cada cuenta nueva comienza en nivel 1 y con la raza pendiente.</p>
+<section class="metrics" aria-label="Resultados de la versión">
+<div><b>55/55</b><small>Pruebas C#</small></div><div><b>34/34</b><small>Integración</small></div><div><b>3</b><small>Arranques</small></div>
+</section>
+<h2>Cómo instalar la actualización</h2>
+<ol>
+<li>Detén el servidor. Conserva una copia de la versión anterior y de sus datos.</li>
+<li>Sustituye la DLL anterior en <code>ServerPlugins</code>. Deja una sola copia de Origins. La descarga individual y la del ZIP tienen el mismo contenido.</li>
+<li>Inicia TShock y escribe <code>origins diagnostico</code> en consola. Comprueba que indique <b>SQLite v3</b>. Si quieres personajes desde cero, revisa también <b>SSC activo</b>.</li>
+<li>Inicia sesión en el juego, escribe <code>/perfil</code> y vuelve a conectarte. El contador de visitas debe aumentar en uno. También puedes usar <code>/origins perfil</code>.</li>
+</ol>
+<section class="card"><p><b>En esta fase</b> el guardado de perfiles está activo. El modo <code>observe</code> se aplica a los efectos raciales. La elección de raza corresponde a la fase 4. El personaje todavía no recibe habilidades ni curaciones.</p></section>
+<h2>Qué se comprobó</h2>
+<p><b>Cuatro cuentas y siete visitas.</b> Con dos clientes simultáneos, cada cuenta recuperó sus propios datos. El primer intento de reconexión se cerró mientras el servidor guardaba el mundo. La prueba se repitió con una pausa de seis segundos tras salir el último jugador.</p>
+<p><b>Prueba de recuperación.</b> Con el servidor detenido se preparó una ficha ficticia de humano de nivel 20 con 1.234 XP, 45 de Determinación y 15 puntos de Vitalidad. Al reiniciar, el dueño recuperó su ficha y la segunda cuenta siguió en nivel 1. La ficha ficticia se usó solo en el laboratorio.</p>
+<p><b>Guardado y fallos.</b> Se verificaron el guardado a los 30 segundos, la salida, el reinicio, el rechazo de cambios duplicados y la reversión de una operación incompleta. Los errores deliberados de JSON en el registro prueban la recuperación ante archivos dañados.</p>
+<p>Prueba local en Linux x64 con Terraria 1.4.5.8 y TShock 6.2.1. Se usaron clientes de protocolo, sin teléfono Android ni acceso al servidor personal.</p>
+<details><summary>Datos, permisos y respaldo</summary>
+<p>El archivo <code>tshock/Origins/perfiles.sqlite</code> está separado de la base de observación. Si has cambiado <code>-configpath</code>, busca allí la carpeta de Origins. Conserva juntos el respaldo de perfiles y la base de cuentas de TShock.</p>
+<p>El servidor identifica al jugador por cuenta y verifica el dato de registro. Cuando ese dato falta en cuentas antiguas, se reduce la protección frente a la reutilización del ID. Un invitado no puede consultar fichas.</p>
+<p>En consola, <code>origins guardar</code> solicita el guardado. Comprueba el resultado con <code>origins diagnostico</code>. Los comandos administrativos en el juego necesitan <code>origins.admin</code>.</p>
+<p>Una caída repentina puede perder el tiempo desde el último guardado. Si el disco está lleno o la base sigue bloqueada, resuelve el problema antes de detener el servidor.</p>
+</details>
+<details><summary>Compilación e integridad de la DLL</summary><p>SHA-256</p><pre>0e6bf088f2b56bce0821c69ba392eb9175a24839c365e8dcc02702d2ba057d4b</pre><pre>  Origins -&gt; src/bin/Release/net9.0/Origins.dll
+  Tests -&gt; tests/Unit/bin/Release/net9.0/Origins.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.75
+</pre></details>
+<details><summary>Resultados de las 55 pruebas de C#</summary><pre>OK 01 | Cinco ataques de 10 al 2 % entregan un punto
+OK 02 | 100 al 2 % da 2 HP
+OK 03 | Límite crítico inclusivo
+OK 04 | Sobreimpacto limitado a los 8 HP restantes del enemigo
+OK 05 | A 399/400 HP solo se solicita un punto y se limpia el resto
+OK 06 | Frenesí con 4 puntos del cupo ya consumidos
+OK 07 | Sin sangre, muerto, a vida completa o sin cupo
+OK 08 | Rechaza entradas negativas y tasas imposibles
+OK 09 | Aritmética de 64 bits
+OK 10 | 10 000 combinaciones deterministas comparadas con decimal
+OK 11 | Configuración incrustada
+OK 12 | Modo activo no admitido
+OK 13 | Parámetro desconocido
+OK 14 | Falta la tasa base
+OK 15 | Etapa nula
+OK 16 | Umbrales de XP repetidos
+OK 17 | ID de etapa repetido
+OK 18 | Tasa fuera del límite
+OK 19 | PvP deshabilitado
+OK 20 | Coste mayor que la reserva
+OK 21 | Intervalo de regeneración nulo
+OK 22 | Sección nula
+OK 23 | Claves JSON duplicadas
+OK 24 | Archivo truncado de un byte
+OK 25 | Configuración superior a 64 KiB
+OK 26 | Arranque, recarga válida, rechazo y conservación en memoria
+OK 27 | Un arranque con archivo roto suspende y permite recuperar
+OK 28 | No duplica sesiones ni recicla identidades
+OK 29 | Reemplazo de cuenta en la misma ranura
+OK 30 | Pulsos con pausa y sin ráfaga de recuperación
+OK 31 | Baja inversa, idempotente y tolerante a fallo de un evento
+OK 32 | SQLite arranque repetible y sin filas de jugadores
+OK 33 | Migración 1 a 3 conserva perfil, habilidad y mutación
+OK 34 | Migración inválida revierte y preserva versión y dato original
+OK 35 | Base ajena sin versión se conserva
+OK 36 | Base futura y esquema alterado rechazados
+OK 37 | Integridad referencial, unicidad y límites de sangre en v3
+OK 38 | Esquema 2 a 3 preserva sangre, acumulado, habilidad y revisión
+OK 39 | Ficha inicial neutral, sin XP, puntos, sangre, atributos ni habilidades
+OK 40 | Repetición y atraso de una escritura no duplican reloj ni visitas
+OK 41 | Reconexión inmediata conserva fracciones sin contabilizar tiempo fuera de línea
+OK 42 | Un ID reutilizado con registro diferente no recibe el perfil anterior
+OK 43 | Se rechazan tiempos negativos y tiempo vivo imposible
+OK 44 | Recuperación de ficha completa tras cerrar y reabrir SQLite
+OK 45 | Reintento idéntico aplica una sola vez y una colisión de clave devuelve conflicto
+OK 46 | Una revisión antigua no pisa progreso más reciente
+OK 47 | Una habilidad inválida revierte toda la operación y su revisión
+OK 48 | Guardado automático a los 30 s y distinción entre tiempo vivo y conectado
+OK 49 | Dos conexiones de la misma cuenta no duplican crédito ni leen por otra ranura
+OK 50 | Una generación antigua no puede aplicar cambios tras reconectar
+OK 51 | La cola confirma progreso completo y no se mezcla entre dos cuentas
+OK 52 | Reutilización rápida de ranura y vaciado al cerrar sin pérdidas
+OK 53 | Persistencia al descargar el plugin con perfiles conectados
+OK 54 | Bloqueo transitorio de SQLite aísla el perfil y permite reintentar
+OK 55 | El reloj parcial no concede ni consume sangre en observación
+Resultado | 55/55 correctas | 0 fallos
+</pre></details>
+<details><summary>Registro de las 34 comprobaciones con TShock</summary><pre>SHA-256 0e6bf088f2b56bce0821c69ba392eb9175a24839c365e8dcc02702d2ba057d4b
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | configuración y SQLite creadas con la DLL sola
+    ORIGINS 0.3.0 | observe | fase 3 | /origins perfil
+    Simulación | 250/400 HP | daño 100 | base 200 pb | +2 HP teóricos | sin modificar al jugador.
+    ORIGINS | modo observe | SQLite v3 | SSC activo | mundo día
+    Sesiones 0 | entradas 0 | logout 0 | salidas 0 | pulsos 0
+    Señales | apariciones 0 | muertes 0 | golpes 0 | bajas NPC 0 | errores 0
+OK | SSC activo y esquema 3
+OK | el invitado no puede leer un perfil
+OK | inicio sin raza, sin sangre y con perfil privado
+OK | consulta pública y denegación de cuatro operaciones administrativas
+    ORIGINS | modo observe | SQLite v3 | SSC activo | mundo día
+    Sesiones 2 | entradas 2 | logout 0 | salidas 0 | pulsos 4
+    Señales | apariciones 2 | muertes 0 | golpes 0 | bajas NPC 0 | errores 0
+OK | dos cuentas simultáneas, apariciones y pulsos
+OK | dos perfiles distintos en SQLite
+OK | guardado solicitado en consola
+    ORIGINS | se conserva la configuración anterior.
+    Simulación | 250/400 HP | daño 100 | base 200 pb | +2 HP teóricos | sin modificar al jugador.
+    ORIGINS | configuración validada y aplicada en observe.
+    Simulación | 250/400 HP | daño 100 | base 300 pb | +3 HP teóricos | sin modificar al jugador.
+OK | rechazo de JSON truncado sin perder reglas y recarga válida de 200 a 300 pb
+    ORIGINS | modo observe | SQLite v3 | SSC activo | mundo día
+    Sesiones 1 | entradas 2 | logout 1 | salidas 1 | pulsos 6
+    Señales | apariciones 2 | muertes 0 | golpes 0 | bajas NPC 0 | errores 1
+OK | una cuenta permanece al salir la otra
+    ORIGINS | modo observe | SQLite v3 | SSC activo | mundo día
+    Sesiones 2 | entradas 3 | logout 1 | salidas 1 | pulsos 7
+    Señales | apariciones 3 | muertes 0 | golpes 0 | bajas NPC 0 | errores 1
+OK | nuevo ingreso sin duplicar eventos
+OK | guardado automático tras 30 s antes de la salida
+    ORIGINS | modo observe | SQLite v3 | SSC activo | mundo día
+    Sesiones 0 | entradas 3 | logout 3 | salidas 3 | pulsos 35
+    Señales | apariciones 3 | muertes 0 | golpes 0 | bajas NPC 0 | errores 1
+OK | cero sesiones residuales
+OK | tiempo de la primera conexión guardado
+OK | la reconexión reutiliza la cuenta sin duplicar la ficha
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+OK | arranque 2 con TShock 6.2.1 y Terraria 1.4.5.8
+    Simulación | 250/400 HP | daño 100 | base 300 pb | +3 HP teóricos | sin modificar al jugador.
+OK | el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión
+OK | tras reiniciar, cada cuenta recupera su propia ficha y sus visitas
+OK | el tiempo acumulado sobrevive al reinicio
+OK | cierre 2 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 2
+OK | arranque 3 con TShock 6.2.1 y Terraria 1.4.5.8
+    ORIGINS 0.3.0 | suspendido | fase 3 | /origins perfil
+OK | el inicio con error no sobrescribe el fichero
+    ORIGINS | configuración validada y aplicada en observe.
+    Simulación | 250/400 HP | daño 100 | base 200 pb | +2 HP teóricos | sin modificar al jugador.
+    ORIGINS | modo observe | SQLite v3 | SSC activo | mundo día
+    Sesiones 1 | entradas 0 | logout 0 | salidas 0 | pulsos 2
+    Señales | apariciones 0 | muertes 0 | golpes 0 | bajas NPC 0 | errores 1
+OK | recuperación en caliente con cuenta ya conectada
+OK | cierre 3 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 3
+OK | integridad final de SQLite v3
+OK | cuatro cuentas y siete visitas exactas
+OK | guardado de tiempo conserva progreso y enfriamiento
+OK | sin filas huérfanas
+OK | archivo de observación de la fase 2 intacto
+RESULTADO | Integración aprobada
+</pre></details>
+<footer id="continuar">
+<p class="tag">SIGUIENTE PASO</p>
+<h2>Elección de raza</h2>
+<p>El botón prepara una solicitud para la fase 4. Pégala en este mismo chat para continuar con el proyecto.</p>
+<div id="paso" hidden><p role="status" id="estado"></p><textarea aria-label="Solicitud para la fase 4" id="texto" readonly>Continúa con la fase 4 de ORIGINS desde Origins-0.3.0-Fase-3.zip. Implementa en TShock 6.2.1 la selección y confirmación de raza por cuenta con /razas, /raza elegir y /raza confirmar. Incluye Humano y Vampiro, conserva los perfiles actuales, prueba reconexión y reinicio, entrega DLL y ZIP y deja el botón [Continuar: Fase 5] al final.</textarea></div>
+<noscript><p>Escribe «Continúa con la fase 4 de ORIGINS» en el chat.</p></noscript>
+<button type="button" id="next" aria-controls="paso" aria-expanded="false">[Continuar: Fase 4]</button>
+</footer>
+</main>
+<script>
+const boton = document.querySelector('#next');
+boton.addEventListener('click', async () => {
+ const caja = document.querySelector('#texto');
+ const estado = document.querySelector('#estado');
+ document.querySelector('#paso').hidden = false;
+ boton.setAttribute('aria-expanded','true');
+ try {
+   await navigator.clipboard.writeText(caja.value);
+   estado.textContent = 'Solicitud copiada. Pégala en el chat cuando quieras continuar.';
+ } catch {
+   caja.focus();
+   caja.select();
+   estado.textContent = 'Copia el texto seleccionado y pégalo en el chat.';
+ }
+ caja.scrollIntoView({block:'center'});
+});
+</script>
+</body>
+</html>

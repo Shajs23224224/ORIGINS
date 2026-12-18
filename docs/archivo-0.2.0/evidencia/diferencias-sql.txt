@@ -1,0 +1,6 @@
+ID negativo | 0.1 admitido | 0.2 rechazado
+revisión negativa | 0.1 admitido | 0.2 rechazado
+XP de texto | 0.1 admitido | 0.2 rechazado
+etapa vacía | 0.1 admitido | 0.2 rechazado
+instante negativo | 0.1 admitido | 0.2 rechazado
+clave vacía | 0.1 admitido | 0.2 rechazado

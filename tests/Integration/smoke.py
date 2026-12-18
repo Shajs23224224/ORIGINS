@@ -1,0 +1,283 @@
+"""Prueba de aceptación sobre TShock 6.2.1 Linux x64 en una carpeta temporal.
+El pequeño cliente solo se conecta por loopback al proceso generado en esta prueba.
+"""
+import socket, struct, uuid, os, subprocess, time, secrets
+import tempfile, shutil, json, sqlite3, re, sys, hashlib
+from contextlib import contextmanager
+from pathlib import Path
+def txt(s):
+    b=s.encode()
+    assert len(b)<128
+    return bytes([len(b)])+b
+
+class Client:
+    def __init__(self,port):
+        self.s=socket.create_connection(('127.0.0.1', port), timeout=6)
+        self.s.settimeout(8)
+        self.inp=self.s.makefile('rb')
+    def close(self):
+        self.inp.close()
+        self.s.close()
+    def send(self,t,data=b''):
+        self.s.sendall(struct.pack('<HB',len(data)+3,t)+data)
+    def read(self):
+        h=self.inp.read(3)
+        if not h: raise EOFError("server closed")
+        size,t=struct.unpack('<HB',h)
+        data=self.inp.read(size-3)
+        if t==2:raise RuntimeError('El servidor de laboratorio rechazó la conexión')
+        return t,data
+    def waitpacket(self,n):
+        end=time.monotonic()+10
+        while time.monotonic()<end:
+            t,d=self.read()
+            if t==n:return d
+        raise TimeoutError(str(n))
+    def enter(self,name,identity):
+        self.send(1,txt('Terraria326'))
+        slot=self.waitpacket(3)[0]
+        self.send(4,struct.pack('<BBBfB',slot,0,0,0,1)+txt(name)+bytes(4)+bytes([165]*21)+bytes(3))
+        self.send(68,txt(identity))
+        self.send(16,struct.pack('<Bhh',slot,100,100))
+        self.send(42,struct.pack('<Bhh',slot,20,20))
+        self.send(6)
+        self.waitpacket(7)
+        self.send(8,struct.pack('<iiB',-1,-1,0))
+        self.waitpacket(49)
+        self.send(12,struct.pack('<Bhhi hhBB',slot,-1,-1,0,0,0,0,1))
+    def command(self,msg):
+        self.send(82,b'\x01\x00'+txt('Say')+txt(msg))
+    def until(self,needle):
+        end=time.monotonic()+6
+        while time.monotonic()<end:
+            t,d=self.read()
+            if t==82 and needle.encode() in d:return
+        raise TimeoutError(needle)
+
+def check(ok, label):
+    if not ok:
+        raise AssertionError(label)
+    print("OK |", label, flush=True)
+
+def free_port():
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1",0))
+        return listener.getsockname()[1]
+
+@contextmanager
+def run(lab, number, clients):
+    port = free_port()
+    log = lab / f"test-{number}.log"
+    args = ["./TShock.Server","-ip","127.0.0.1","-port",str(port),"-world",str(lab/"demo.wld"),
+            "-worldname","OriginsLab","-autocreate","1","-maxplayers","4","-noupnp"]
+    with log.open("w") as out:
+        server = subprocess.Popen(args, cwd=lab, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT,
+                                  text=True, env=dict(os.environ, HOME=str(lab/"home"), LANG="en_US.UTF-8"))
+        def read():
+            return log.read_text(errors="replace")
+        def wait(pattern, pos=0, seconds=15):
+            deadline=time.monotonic()+seconds
+            while time.monotonic()<deadline:
+                segment=read()[pos:]
+                if re.search(pattern,segment):
+                    return segment
+                if server.poll() is not None:
+                    break
+                time.sleep(.08)
+            raise RuntimeError(f"Sin respuesta a {pattern}\n{read()[-1500:]}")
+        def command(action, expected):
+            pos=len(read())
+            print("origins " + action, file=server.stdin, flush=True)
+            result=wait(expected,pos)
+            for line in result.splitlines():
+                if line.startswith(("ORIGINS","Simulación","Sesiones","Señales")):
+                    print("   ",line,flush=True)
+            return result
+        @contextmanager
+        def connect(name):
+            c=Client(port)
+            previously = name in clients
+            key = clients.setdefault(name, str(uuid.uuid4()))
+            start = len(read())
+            joined = False
+            try:
+                c.enter(name,key)
+                wait(name+" has joined",start)
+                joined=True
+                if not previously:
+                    if name=="OriginsUno":
+                        c.command("/perfil")
+                        c.until("Inicia sesión")
+                        check(True,"el invitado no puede leer un perfil")
+                    password=secrets.token_hex(10)
+                    c.command("/register "+password)
+                    wait(name+" registered an account",start)
+                    c.command("/login "+password)
+                wait(name+" authenticated successfully",start)
+                time.sleep(.35)
+                yield c
+            finally:
+                c.close()
+                if joined: wait(name+" has left",start)
+                time.sleep(.4)
+        try:
+            wait("Server started",seconds=450)
+            check("Plugin Origins v0.3.0.0" in read() and "TShock 6.2.1.0" in read() and
+                  "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
+            yield command, connect
+        finally:
+            if server.poll() is None:
+                print("exit",file=server.stdin,flush=True)
+                try:
+                    server.wait(timeout=45)
+                except subprocess.TimeoutExpired:
+                    server.kill()
+                    server.wait()
+                    raise
+        check(server.returncode==0 and "Cierre completado" in read(),f"cierre {number} con descarga de Origins")
+        check("Exception" not in read(),f"sin excepciones sin controlar en arranque {number}")
+
+def smoke(lab):
+    source=Path(os.environ["TSHOCK_DIR"]).resolve()
+    dll=Path(__file__).resolve().parents[2]/"src/bin/Release/net9.0/Origins.dll"
+    print("SHA-256",hashlib.sha256(dll.read_bytes()).hexdigest(),flush=True)
+    for item in ("TShock.Server","GeoIP.dat"):
+        shutil.copy2(source/item,lab/item)
+    for item in ("bin","i18n"):
+        shutil.copytree(source/item,lab/item)
+    plugins=lab/"ServerPlugins"
+    plugins.mkdir()
+    for p in (source/"ServerPlugins").glob("TShockAPI.*"):
+        shutil.copy2(p,plugins/p.name)
+    shutil.copy2(dll,plugins/dll.name)
+    (lab/"home").mkdir()
+    if len(sys.argv)>1 and not sys.argv[1].startswith("--"):
+        shutil.copyfile(sys.argv[1],lab/"demo.wld")
+    data=lab/"tshock"
+    data.mkdir()
+    (data/"setup.lock").touch()
+    # TShock 6.2.1 reemplaza un bloque SSC incompleto por sus valores predeterminados.
+    ssc = {"Settings": {
+        "Enabled": True, "ServerSideCharacterSave": 5, "LogonDiscardThreshold": 250,
+        "StartingHealth": 100, "StartingMana": 20,
+        "StartingInventory": [{"netID":i,"prefix":0,"stack":1,"favorited":False} for i in (-15,-13,-16)],
+        "WarnPlayersAboutBypassPermission": True, "KeepPlayerAppearance": False
+    }}
+    (data/"sscconfig.json").write_text(json.dumps(ssc))
+    config=data/"Origins/vampiro.json"
+    db=data/"Origins/perfiles.sqlite"
+    db.parent.mkdir()
+    old=db.parent/"observacion.sqlite"
+    old.write_bytes(b"copia aislada de pruebas")
+    clients={}
+    def sql(query,params=()):
+        with sqlite3.connect(db) as con:
+            return con.execute(query,params).fetchall()
+    def account(name):
+        with sqlite3.connect(data/"tshock.sqlite") as con:
+            return con.execute("SELECT ID FROM Users WHERE Username=?",(name,)).fetchone()[0]
+    with run(lab,1,clients) as (cmd,connect):
+        check(config.exists() and db.exists(), "configuración y SQLite creadas con la DLL sola")
+        original=config.read_text()
+        cmd("estado","ORIGINS 0.3.0 .*observe")
+        cmd("prueba",r"\+2 HP teóricos")
+        before=cmd("diagnostico","errores 0")
+        check("SSC activo" in before and "SQLite v3" in before, "SSC activo y esquema 3")
+        with connect("OriginsUno") as one:
+            one.command("/origins")
+            one.until("ORIGINS 0.3.0")
+            one.command("/perfil")
+            one.until("Raza Sin elegir | Nivel 1 | XP 0")
+            one.until("Visitas 1")
+            check(sql("select blood,stage from profile")==[(0,'inicial')],"inicio sin raza, sin sangre y con perfil privado")
+            first=account("OriginsUno")
+            for action in ("diagnostico","recargar","prueba","guardar"):
+                one.command("/origins "+action)
+                one.until("Permiso requerido")
+            check(True,"consulta pública y denegación de cuatro operaciones administrativas")
+            with connect("OriginsDos"):
+                time.sleep(1.1)
+                joined=cmd("diagnostico","errores 0")
+                check("Sesiones 2 | entradas 2" in joined and "apariciones 2" in joined and
+                      re.search("pulsos [1-9]",joined), "dos cuentas simultáneas, apariciones y pulsos")
+                check(sql("select count(*) from progress where visits=1")==[(2,)], "dos perfiles distintos en SQLite")
+                cmd("guardar","Guardado solicitado para 2 perfiles")
+                time.sleep(.5)
+                check(sql("select count(*) from progress where played_ms>0")==[(2,)],"guardado solicitado en consola")
+                config.write_text('{"mode":')
+                cmd("recargar","se conserva la configuración anterior")
+                cmd("prueba",r"\+2 HP teóricos")
+                modified=json.loads(original)
+                modified["drain"]["baseBps"]=300
+                config.write_text(json.dumps(modified))
+                cmd("recargar","configuración validada")
+                cmd("prueba",r"\+3 HP teóricos")
+                check(True, "rechazo de JSON truncado sin perder reglas y recarga válida de 200 a 300 pb")
+            partial=cmd("diagnostico","errores 1")
+            check("Sesiones 1 | entradas 2 | logout 1 | salidas 1" in partial, "una cuenta permanece al salir la otra")
+            with connect("OriginsTres"):
+                check("Sesiones 2 | entradas 3" in cmd("diagnostico","errores 1"),"nuevo ingreso sin duplicar eventos")
+            if "--fast" not in sys.argv:
+                limit=time.monotonic()+38
+                while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
+                    time.sleep(2)
+                    one.command("/origins")
+                    one.until("ORIGINS 0.3.0")
+                check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
+                      "guardado automático tras 30 s antes de la salida")
+        after=cmd("diagnostico","errores 1")
+        check("Sesiones 0 | entradas 3 | logout 3 | salidas 3" in after, "cero sesiones residuales")
+        elapsed=sql("select played_ms from progress where account_id=?",(first,))[0][0]
+        check(elapsed>0,"tiempo de la primera conexión guardado")
+        # Tras la última salida TShock guarda también el mundo.
+        time.sleep(6)
+        with connect("OriginsUno") as same:
+            same.command("/origins perfil")
+            same.until("Visitas 2")
+            check(sql("select count(*) from profile")==[(3,)],"la reconexión reutiliza la cuenta sin duplicar la ficha")
+    # Datos de prueba sintéticos con el servidor detenido. La fase 3 aún no elige raza.
+    with sqlite3.connect(db) as con:
+        con.execute("update profile set race='humano',stage='despertado',xp=1234 where account_id=?",(first,))
+        con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
+        con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
+        con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
+    (plugins/dll.name).rename(plugins/"Origins-0.3.0.dll")
+    with run(lab,2,clients) as (cmd,connect):
+        cmd("prueba",r"\+3 HP teóricos")
+        check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
+        with connect("OriginsUno") as same, connect("OriginsDos") as other:
+            same.command("/perfil")
+            same.until("Raza humano | Nivel 20 | XP 1234")
+            same.until("despertado | Puntos libres 6 | Atributos 15 | Habilidades 1")
+            same.until("Determinación 45")
+            same.until("Visitas 3")
+            other.command("/perfil")
+            other.until("Raza Sin elegir | Nivel 1 | XP 0")
+            other.until("Visitas 2")
+            check(True, "tras reiniciar, cada cuenta recupera su propia ficha y sus visitas")
+            check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=elapsed,"el tiempo acumulado sobrevive al reinicio")
+    config.write_text('{"mode":')
+    with run(lab,3,clients) as (cmd,connect):
+        cmd("estado","suspendido")
+        check(config.read_text()=='{"mode":',"el inicio con error no sobrescribe el fichero")
+        with connect("OriginsCuatro"):
+            config.write_text(original)
+            cmd("recargar","configuración validada")
+            time.sleep(1.6)
+            cmd("prueba",r"\+2 HP teóricos")
+            check("Sesiones 1" in cmd("diagnostico","errores 1"),"recuperación en caliente con cuenta ya conectada")
+    dbcon=sqlite3.connect(db)
+    try:
+        check(dbcon.execute("pragma integrity_check").fetchone()==("ok",) and
+              dbcon.execute("pragma user_version").fetchone()==(3,), "integridad final de SQLite v3")
+        check(dbcon.execute("select count(*),sum(visits) from progress").fetchone()==(4,7),"cuatro cuentas y siete visitas exactas")
+        check(dbcon.execute("select xp,determination,level,rank,ready_utc,points from profile join progress using(account_id) join ability using(account_id) join attribute using(account_id) where account_id=?",(first,)).fetchone()==(1234,45,20,3,2100000000,15),"guardado de tiempo conserva progreso y enfriamiento")
+        check(dbcon.execute("pragma foreign_key_check").fetchall()==[], "sin filas huérfanas")
+        check(old.read_bytes()==b"copia aislada de pruebas","archivo de observación de la fase 2 intacto")
+    finally:
+        dbcon.close()
+
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory(prefix="origins-") as tmp:
+        smoke(Path(tmp))
+    print("RESULTADO | Integración aprobada")

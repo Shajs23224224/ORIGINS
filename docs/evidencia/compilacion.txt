@@ -1,0 +1,8 @@
+  Origins -> src/bin/Release/net9.0/Origins.dll
+  Tests -> tests/Unit/bin/Release/net9.0/Origins.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.75

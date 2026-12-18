@@ -1,0 +1,38 @@
+OK 01 | Cinco ataques de 10 al 2 % entregan un punto
+OK 02 | 100 al 2 % da 2 HP
+OK 03 | Límite crítico inclusivo
+OK 04 | Sobreimpacto limitado a los 8 HP restantes del enemigo
+OK 05 | A 399/400 HP solo se solicita un punto y se limpia el resto
+OK 06 | Frenesí con 4 puntos del cupo ya consumidos
+OK 07 | Sin sangre, muerto, a vida completa o sin cupo
+OK 08 | Rechaza entradas negativas y tasas imposibles
+OK 09 | Aritmética de 64 bits
+OK 10 | 10 000 combinaciones deterministas comparadas con decimal
+OK 11 | Configuración incrustada
+OK 12 | Modo activo no admitido
+OK 13 | Parámetro desconocido
+OK 14 | Falta la tasa base
+OK 15 | Etapa nula
+OK 16 | Umbrales de XP repetidos
+OK 17 | ID de etapa repetido
+OK 18 | Tasa fuera del límite
+OK 19 | PvP deshabilitado
+OK 20 | Coste mayor que la reserva
+OK 21 | Intervalo de regeneración nulo
+OK 22 | Sección nula
+OK 23 | Claves JSON duplicadas
+OK 24 | Archivo truncado de un byte
+OK 25 | Configuración superior a 64 KiB
+OK 26 | Arranque, recarga válida, rechazo y conservación en memoria
+OK 27 | Un arranque con archivo roto suspende y permite recuperar
+OK 28 | No duplica sesiones ni recicla identidades
+OK 29 | Reemplazo de cuenta en la misma ranura
+OK 30 | Pulsos con pausa y sin ráfaga de recuperación
+OK 31 | Baja inversa, idempotente y tolerante a fallo de un evento
+OK 32 | SQLite arranque repetible y sin filas de jugadores
+OK 33 | Migración 1 a 2 conserva perfil, habilidad y mutación
+OK 34 | Migración inválida revierte y preserva versión y dato original
+OK 35 | Base ajena sin versión se conserva
+OK 36 | Base futura y esquema alterado rechazados
+OK 37 | Integridad referencial, unicidad y límites de sangre en v2
+Resultado | 37/37 correctas | 0 fallos
