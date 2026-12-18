@@ -27,7 +27,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private bool? _lunarDay;
     private bool _bloodNight;
     private LunarCalendar? _calendar;
-    private bool _crimson,_seasonalHalloween,_scheduledEclipse;
+    private bool _crimson,_seasonalHalloween,_scheduledEclipse,_previousHalloween;
     private LunarEvent CurrentLunarEvent() =>
         _crimson ? LunarEvent.CrimsonConvergence :
         _seasonalHalloween ? LunarEvent.Halloween :
@@ -63,7 +63,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                             case LunarEvent.BloodMoon: Main.bloodMoon=true; break;
                             case LunarEvent.PumpkinMoon: Main.startPumpkinMoon(); break;
                             case LunarEvent.FrostMoon: Main.startSnowMoon(); break;
-                            case LunarEvent.Halloween: _seasonalHalloween=true; Main.halloween=true; break;
+                            case LunarEvent.Halloween: _previousHalloween=Main.halloween; _seasonalHalloween=true; Main.halloween=true; break;
                             case LunarEvent.Eclipse: _scheduledEclipse=true; break;
                             case LunarEvent.CrimsonConvergence: _crimson=true; Main.bloodMoon=true; break;
                         }
@@ -86,7 +86,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     _pendingNights[token.AccountId]=(old.Nights+1,old.Blood+(_bloodNight?1:0));
                 }
                 _nightParticipants.Clear();
-                _crimson=false; _seasonalHalloween=false;
+                _crimson=false; if(_seasonalHalloween) Main.halloween=_previousHalloween; _seasonalHalloween=false;
                 if(_scheduledEclipse) { Main.eclipse=true; _scheduledEclipse=false; NetMessage.SendData(MessageID.WorldData); }
             }
         }
@@ -261,6 +261,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         while (_completed.TryDequeue(out var finish))
             try { finish(); } catch(Exception e) { core.Mark(Signal.Fault); Error("resultado racial",e); }
         LunarUpdate(core);
+        core.Profiles?.SetBloodEnabled(core.Config.Mode=="active" && !LunarHeritage.Calculate(0,CurrentLunarEvent()).SuspendBlood);
         FlushDrain(core);
         HealthUpdate(core);
         if (!_pulse.Due(Environment.TickCount64)) return;
