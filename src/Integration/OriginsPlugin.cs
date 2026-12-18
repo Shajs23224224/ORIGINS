@@ -676,11 +676,6 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(view?.Saved is { } profile) ShowXp(args.Player,profile.State);
     }
 
-    private static bool HasEvolutionItems(TSPlayer p,EvolutionBranch branch)
-        => Main.ServerSideCharacter && !p.IgnoreSSCPackets && !p.IsBeingDisabled()
-            && EvolutionEngine.MeetsInventoryRequirement(branch,p.TPlayer.inventory.Take(50)
-                .Where(item=>item!=null).Select(item=>(item.type,item.stack)));
-
     private void EvolutionCommand(CommandArgs args)
     {
         var p=args.Player;var view=ProgressView(p);
@@ -693,10 +688,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
             ShowXp(p,state);
             foreach(var branch in EvolutionEngine.ForRace(state.Race))
             {
-                if(branch.Secret && (!EvolutionEngine.Eligible(state,branch)||!(EvolutionEngine.MeetsWorldRequirement(branch,Main.hardMode,NPC.downedMoonlord)&&HasEvolutionItems(p,branch))) && EvolutionEngine.Current(state)!=branch) continue;
-                string status=EvolutionEngine.Current(state)==branch?"Elegida":EvolutionEngine.Eligible(state,branch)&&(EvolutionEngine.MeetsWorldRequirement(branch,Main.hardMode,NPC.downedMoonlord)&&HasEvolutionItems(p,branch))?"Disponible":"Bloqueada";
-                var required=EvolutionEngine.InventoryRequirement(branch);
-                p.SendInfoMessage($"Objeto requerido: {Lang.GetItemNameValue(required.Item)} x{required.Count}");
+                if(branch.Secret && !EvolutionEngine.Eligible(state,branch) && EvolutionEngine.Current(state)!=branch) continue;
+                string status=EvolutionEngine.Current(state)==branch?"Elegida":EvolutionEngine.Eligible(state,branch)?"Disponible":"Bloqueada";
                 p.SendInfoMessage($"{branch.Id} | {status} | nivel {branch.Level} | bajas {branch.Kills} | élites {branch.Elites} | jefes {branch.Bosses} | {branch.Focus}");
             }
             p.SendInfoMessage("Usa /evolucion elegir <id> y /evolucion confirmar. Elección permanente.");
@@ -708,14 +701,14 @@ public sealed class OriginsPlugin : TerrariaPlugin
         { p.SendErrorMessage("Evolución requiere vida, SSC, PvP desactivado y perfil al día.");return; }
         if(action=="elegir"&&args.Parameters.Count==2)
         {
-            if(!EvolutionEngine.All.TryGetValue(Races.Normalize(args.Parameters[1]),out var branch)||!(EvolutionEngine.MeetsWorldRequirement(branch,Main.hardMode,NPC.downedMoonlord)&&HasEvolutionItems(p,branch))||!_evolutions.Select(token,profile,branch,now))
+            if(!EvolutionEngine.All.TryGetValue(Races.Normalize(args.Parameters[1]),out var branch)||!_evolutions.Select(token,profile,branch,now))
             { p.SendErrorMessage("Evolución no disponible.");return; }
             p.SendInfoMessage("Usa /evolucion confirmar en 60 segundos: "+branch.Id);return;
         }
         if(action=="confirmar"&&args.Parameters.Count==1)
         {
             var branch=_evolutions.Confirm(token,profile,now);
-            if(branch==null || !(EvolutionEngine.MeetsWorldRequirement(branch,Main.hardMode,NPC.downedMoonlord)&&HasEvolutionItems(p,branch))) { p.SendErrorMessage("No hay evolución válida o faltan objetos/progreso mundial.");return; }
+            if(branch==null) { p.SendErrorMessage("No hay evolución válida.");return; }
             var (change,reason)=EvolutionEngine.Choose(profile,branch,Living(p));
             if(change==null) { p.SendErrorMessage(reason);return; }
             Submit(p,token,change,(current,receipt)=>current.SendSuccessMessage("Evolución confirmada: "+EvolutionEngine.Name(receipt.Current.State)),
