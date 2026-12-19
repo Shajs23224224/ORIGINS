@@ -224,7 +224,11 @@ def smoke(lab,protection_test=False):
                 def hp(value):
                     undead.send(16,struct.pack("<Bhh",undead.slot,value,100))
                     time.sleep(.35)
-                    cmd("!originslab "+name+" "+name+" hp",f"HP {name} {value}/100")
+                    # Vanilla can regenerate one or more HP before the lab's
+                    # next game tick. Assert the correct side of the threshold,
+                    # not a precise post-regeneration value above it.
+                    expected=str(value) if value<=10 else r"(?:1[1-9]|[2-9][0-9]|100)"
+                    cmd("!originslab "+name+" "+name+" hp",f"HP {name} {expected}/100")
                 hp(11)
                 undead.command("/perfil")
                 undead.until("Protección necrótica | lista")
