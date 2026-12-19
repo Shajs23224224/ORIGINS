@@ -40,7 +40,7 @@ internal static class RacialPassives
     {
         if(RacialSkills.Resource(p)<=0||hp<=0||hp>=max) return 0;
         int bonus=AbilityCatalog.PassiveBonus(p);
-        return p.Race switch
+        int heal=p.Race switch
         {
             "demonio"=>(boss?5:2)+bonus,
             "draconido"=>(boss?5:2)+bonus,
@@ -48,18 +48,20 @@ internal static class RacialPassives
             "no_muerto" when !day=>(boss?4:1)+bonus,
             _=>0
         };
+        return ScaleHeal(p,heal);
     }
+    private static int ScaleHeal(Progress p,int hp) => hp<=0?0:Math.Max(1,(int)Math.Round(GeneticsEngine.Advantage(hp,(GeneticQuality)p.Evolution.GeneticQuality),MidpointRounding.AwayFromZero));
     public static (int Hp,int Seconds) Recovery(Progress p,Rules rules,bool day,bool forest,bool active,LunarEvent lunar=LunarEvent.None)
     {
         if(RacialSkills.Resource(p)<=0) return default;
         int bonus=AbilityCatalog.PassiveBonus(p);
         return p.Race switch
         {
-            "vampiro" when !day||LunarHeritage.Calculate(p.Evolution.LunarNights,lunar).IgnoreSun=>((int)Math.Max(1,Math.Round(rules.Night.Heal*LunarHeritage.Calculate(p.Evolution.LunarNights,lunar).Regeneration)),rules.Night.PeriodSeconds),
-            "angel" when day=>((active?2:1)+bonus,5),
-            "elfo" when forest=>((active?2:1)+bonus,6),
-            "no_muerto" when !day=>((active?2:1)+bonus,6),
-            "enano" when active=>(1+bonus,8),
+            "vampiro" when !day||LunarHeritage.Calculate(p.Evolution.LunarNights,lunar).IgnoreSun=>((int)Math.Max(1,Math.Round(GeneticsEngine.Advantage(rules.Night.Heal,(GeneticQuality)p.Evolution.GeneticQuality)*LunarHeritage.Calculate(p.Evolution.LunarNights,lunar).Regeneration)),rules.Night.PeriodSeconds),
+            "angel" when day=>(ScaleHeal(p,(active?2:1)+bonus),5),
+            "elfo" when forest=>(ScaleHeal(p,(active?2:1)+bonus),6),
+            "no_muerto" when !day=>(ScaleHeal(p,(active?2:1)+bonus),6),
+            "enano" when active=>(ScaleHeal(p,1+bonus),8),
             _=>default
         };
     }
