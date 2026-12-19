@@ -1,4 +1,4 @@
-# ORIGINS 0.12.0-dev · Fase 12 en validación
+# ORIGINS 0.12.1-dev · Candidata de cierre
 
 **Cada cuenta registrada tiene su propia ficha.** El primer inicio de sesión crea un perfil de nivel 1, con raza «Sin elegir», sin XP, sangre, Determinación, puntos ni habilidades. Las siguientes conexiones recuperan el perfil por la cuenta de TShock. Se contabilizan visitas, tiempo conectado y tiempo con vida. La elección y progresión racial están disponibles; la curación personalizada permanece en observación.
 
@@ -90,3 +90,6 @@ Respalda la carpeta de datos antes de sustituir la DLL. /xp, /evolucion, /mision
 ## ORIGINS 0.12.0-dev (fase 12, candidata)
 
 La fase final del plan inicial corresponde a optimización y ensayos multijugador. Consulta [alcance, auditoría y criterio de cierre](docs/FASE-12-MULTIJUGADOR.md). `origins diagnostico` incluye tiempo de actualización propio, pico, muestras por encima de 16,7 ms y colas. SQLite v8 permanece intacto. La Herencia Lunar utiliza los [límites y protección nativa documentados](docs/AUDITORIA-HERENCIA-LUNAR.md). No confundir una ejecución exitosa de CI con la validación gráfica PC/Android ni con una implementación exacta de todas las estadísticas personalizadas.
+
+## ORIGINS 0.12.1-dev
+Atributos y rutas vampíricas: consulta [cierre funcional, comandos y límites](docs/CIERRE-FASE-12.md). No es 1.0 estable. SQLite v8 conserva los perfiles; los nuevos cambios emplean claves reservadas de la tabla attribute. Respaldar antes de actualizar.

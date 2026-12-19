@@ -145,7 +145,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.12.0.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.1.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -202,13 +202,13 @@ def smoke(lab):
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.12.0-dev .*observe")
+        cmd("estado","ORIGINS 0.12.1-dev .*observe")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.12.0-dev")
+            one.until("ORIGINS 0.12.1-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -245,7 +245,7 @@ def smoke(lab):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.12.0-dev")
+                    one.until("ORIGINS 0.12.1-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -264,7 +264,7 @@ def smoke(lab):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.12.0-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.1-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -596,7 +596,7 @@ def smoke(lab):
             aid=account("OrigenRaza"+str(idx))
             con.execute("update profile set xp=19995 where account_id=?",(aid,))
             con.execute("update progress set level=20,free_points=0,evolution_branch=0,kills_total=24,elite_kills=5,boss_kills=1,miniboss_kills=0,mission_flags=0,blood_clock_ms=0 where account_id=?",(aid,))
-        con.execute("update progress set lunar_nights=250 where account_id=?",(vampire_id,))
+        con.execute("update progress set lunar_nights=250,absorbed_hp=100000,blood_moons=30 where account_id=?",(vampire_id,))
         secret_id=account("OriginsAdapt")
         con.execute("update profile set xp=64000 where account_id=?",(secret_id,))
         con.execute("update progress set level=65,evolution_branch=0,kills_total=300,elite_kills=25,boss_kills=5,mission_flags=7 where account_id=?",(secret_id,))
@@ -641,6 +641,15 @@ def smoke(lab):
                         while not {5,114}.issubset(player.buff_ids) and time.monotonic()<deadline:
                             player.read()
                         check({5,114}.issubset(player.buff_ids),"Herencia Lunar envía protección nativa a vampiro antiguo")
+                        player.command("/especializacion confirmar sanguineo")
+                        player.until("Especialización confirmada")
+                        player.command("/especializacion confirmar noble")
+                        player.until("Especialización permanente ya elegida")
+                        player.command("/evolucion primordial confirmar")
+                        player.until("Vampiro Primordial desbloqueado")
+                        player.command("/atributos asignar fuerza 1")
+                        player.until("Atributo asignado: fuerza")
+                        check(sql("select code,points from attribute where account_id=? and code in ('or_stat_fuerza','or_vamp_spec','or_vamp_prim') order by code",(aid,))==[("or_stat_fuerza",1),("or_vamp_prim",1),("or_vamp_spec",3)],"cierre: vampiro especialización, Primordial y atributo persistidos")
                         continue
                     player.command("/evolucion elegir "+branch)
                     player.until("Usa /evolucion confirmar")
@@ -675,6 +684,11 @@ def smoke(lab):
                     player.command("/xp")
                     player.until("Evolución "+branch)
                     check(wait_xp(aid,xp),"XP y rama sobreviven reconexión: "+race)
+                    player.command("/atributos asignar fuerza 1")
+                    player.until("Atributo asignado: fuerza")
+                    player.command("/atributos asignar fuerza 1")
+                    player.until("Puntos libres insuficientes")
+                    check(sql("select points from attribute where account_id=? and code='or_stat_fuerza'",(aid,))==[(1,)],"cierre: asignación única persistente "+race)
             with connect("OriginsAdapt") as secret:
                 secret.command("/evolucion elegir slime_primigenio")
                 secret.until("Usa /evolucion confirmar")

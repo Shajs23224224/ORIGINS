@@ -182,12 +182,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     hooks.Bind(() => Commands.ChatCommands.Add(alias), () => Commands.ChatCommands.Remove(alias));
                 }
                 else Info("El alias perfil está ocupado. Usa /origins perfil.");
-                foreach (var name in new[] { "raza", "razas", "habilidad", "habilidades", "recurso", "frenesi", "evolucion", "evoluciones", "misiones", "xp", "genetica" })
+                foreach (var name in new[] { "raza", "razas", "habilidad", "habilidades", "recurso", "frenesi", "evolucion", "evoluciones", "misiones", "xp", "genetica", "atributos", "especializacion" })
                 {
                     if (Commands.ChatCommands.Any(c=>c.Names.Contains(name,StringComparer.OrdinalIgnoreCase)))
-                        { if(name is "recurso" or "frenesi" or "habilidades" or "evolucion" or "evoluciones" or "misiones" or "xp" or "genetica") { Info("Alias ocupado: "+name); continue; }
+                        { if(name is "recurso" or "frenesi" or "habilidades" or "evolucion" or "evoluciones" or "misiones" or "xp" or "genetica" or "atributos" or "especializacion") { Info("Alias ocupado: "+name); continue; }
                         throw new InvalidOperationException("Comando ocupado: " + name); }
-                    var raceCommand = new Command(name switch { "raza"=>RaceCommand, "razas"=>RaceList, "recurso"=>ResourceCommand, "frenesi"=>FrenzyCommand, "habilidades"=>AbilityListCommand, "evolucion" or "evoluciones"=>EvolutionCommand, "misiones"=>MissionCommand, "xp"=>XpCommand, "genetica"=>GeneticsCommand, _=>SkillCommand }, name);
+                    var raceCommand = new Command(name switch { "raza"=>RaceCommand, "razas"=>RaceList, "recurso"=>ResourceCommand, "frenesi"=>FrenzyCommand, "habilidades"=>AbilityListCommand, "evolucion" or "evoluciones"=>EvolutionCommand, "misiones"=>MissionCommand, "xp"=>XpCommand, "genetica"=>GeneticsCommand, "atributos"=>AttributeCommand, "especializacion"=>VampireCommand, _=>SkillCommand }, name);
                     hooks.Bind(()=>Commands.ChatCommands.Add(raceCommand),()=>Commands.ChatCommands.Remove(raceCommand));
                 }
                 hooks.Bind(() => ServerApi.Hooks.GamePostInitialize.Register(this, WorldReady),
@@ -401,11 +401,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var scope=new StrikeScope(npc);
         args.ContinueExecution=false; _strike=scope;
         int lunarDamage=args.Damage;
-        if(rules.Mode=="active"&&saved.State.Race=="vampiro"&&player.HasPermission("origins.skill"))
-        {
-            var bonus=LunarHeritage.Calculate(saved.State.Evolution.LunarNights,CurrentLunarEvent());
-            lunarDamage=LunarHeritage.Damage(args.Damage,bonus);
-        }
+        if(rules.Mode=="active"&&player.HasPermission("origins.skill"))
+            lunarDamage=RacialEffects.Damage(saved.State,args.Damage,args.crit,actor.statLife,actor.statLifeMax,CurrentLunarEvent());
         try { args.HookReturnValue=args.OriginalMethod(lunarDamage,args.knockBack,args.hitDirection,args.crit,args.fromNet,extra,args.entity); }
         finally { _strike=null; }
         // Transformaciones/reciclado deben descartarse. Las bajas se confirman por el hook NpcKilled.
@@ -440,11 +437,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
         {
             if(Host.Players[pair.Key] is not { } p||!CanHeal(p)||
                 core.Profiles?.Inspect(pair.Key,Identity(p)) is not { Error:false,Saved:{ } profile } view||
-                view.Session!=pair.Value||profile.State.Race!="vampiro") continue;
-            var bonus=LunarHeritage.Calculate(profile.State.Evolution.LunarNights,CurrentLunarEvent());
+                view.Session!=pair.Value||!Races.Known(profile.State.Race)) continue;
+            var bonus=RacialEffects.Protection(profile.State,CurrentLunarEvent());
             var protection=LunarHeritage.NativeProtection(p.TPlayer.statDefense,bonus);
             if(protection.Ironskin) RefreshNativeProtection(p,BuffID.Ironskin);
             if(protection.Endurance) RefreshNativeProtection(p,BuffID.Endurance);
+            if(AttributeEngine.Speed(profile.State)>=25) RefreshNativeProtection(p,BuffID.Swiftness);
         }
     }
     private static void RefreshNativeProtection(TSPlayer p,int buff)
@@ -842,6 +840,60 @@ public sealed class OriginsPlugin : TerrariaPlugin
         args.Player.SendInfoMessage($"Genética {GeneticsEngine.Name(quality)} | multiplicador x{GeneticsEngine.BasisPoints(quality)/10000d:F2} | rasgo {GeneticsEngine.Trait(state.Race)}");
     }
 
+    private void AttributeCommand(CommandArgs args)=>AttributesFor(args.Player,args.Parameters);
+    private void AttributesFor(TSPlayer p,IReadOnlyList<string> parameters)
+    {
+        var view=ProgressView(p);
+        if(view?.Saved is not { } profile) return;
+        var state=profile.State;
+        if(parameters.Count==0||(parameters.Count==1&&parameters[0]=="lista"))
+        {
+            p.SendInfoMessage($"Atributos | libres {state.FreePoints} | afinidad {AttributeEngine.Affinity(state.Race)}");
+            foreach(var id in AttributeEngine.All)
+                p.SendInfoMessage($"{id}: {AttributeEngine.Points(state,id)}/100 | efectivos {AttributeEngine.Effective(state,id):F3}");
+            var protection=RacialEffects.Protection(state,CurrentLunarEvent());
+            p.SendInfoMessage($"Daño +{AttributeEngine.DamagePercent(state,false):F3}% | crítico +{AttributeEngine.DamagePercent(state,true):F3}% | absorción +{AttributeEngine.DrainBps(state)/100:F3} pp");
+            p.SendInfoMessage($"Defensa teórica +{protection.DefenseFlat:F3} | resistencia teórica {protection.Resistance:F3}% | velocidad teórica +{AttributeEngine.Speed(state):F3}% (buffs nativos discretos)");
+            p.SendInfoMessage("Usa /atributos asignar <atributo> <cantidad>. Gasto permanente de puntos libres.");
+            return;
+        }
+        if(parameters.Count!=3||parameters[0]!="asignar"||!int.TryParse(parameters[2],out int amount))
+        { p.SendErrorMessage("Uso: /atributos lista o /atributos asignar <atributo> <cantidad>.");return; }
+        if(!CanProgress(p)||!p.HasPermission("origins.skill")||view.Value.BloodDue)
+        { p.SendErrorMessage("Asignación requiere vida, SSC, origins.skill, PvP desactivado y perfil al día.");return; }
+        string id=Races.Normalize(parameters[1]);
+        var (change,reason)=AttributeEngine.Assign(profile,id,amount,Living(p));
+        if(change==null) { p.SendErrorMessage(reason);return; }
+        Submit(p,view.Value.Session,change,(current,receipt)=>current.SendSuccessMessage($"Atributo asignado: {id} | {AttributeEngine.Points(receipt.Current.State,id)} | libres {receipt.Current.State.FreePoints}"),
+            expectedEpoch:_lifeEpoch.GetValueOrDefault(view.Value.Session,-1));
+    }
+
+    private void VampireCommand(CommandArgs args)=>VampireFor(args.Player,args.Parameters);
+    private void VampireFor(TSPlayer p,IReadOnlyList<string> parameters)
+    {
+        var view=ProgressView(p);
+        if(view?.Saved is not { } profile) return;
+        var state=profile.State;
+        if(state.Race!="vampiro") { p.SendErrorMessage("Solo vampiros.");return; }
+        if(parameters.Count==0||(parameters.Count==1&&parameters[0]=="lista"))
+        {
+            p.SendInfoMessage("Especialización: "+VampirePaths.Name(VampirePaths.Current(state)));
+            p.SendInfoMessage("Berserker: hasta +25% daño según vida perdida | Noble: +10% daño y regeneración, +8 defensa, +10 pp resistencia | Sanguíneo: +2 pp absorción, +20% regeneración.");
+            p.SendInfoMessage($"Primordial: {(VampirePaths.Primordial(state)?"Desbloqueado":VampirePaths.Eligible(state)?"Disponible":"Bloqueado")} | HP absorbidos {state.Evolution.AbsorbedHp}/100000 | lunas de sangre {state.Evolution.BloodMoons}/30");
+            p.SendInfoMessage("Elección permanente: /especializacion confirmar berserker|noble|sanguineo. Secreto: /especializacion primordial confirmar.");
+            return;
+        }
+        if(!CanProgress(p)||!p.HasPermission("origins.skill")||view.Value.BloodDue)
+        { p.SendErrorMessage("Requiere vida, SSC, origins.skill, PvP desactivado y perfil al día.");return; }
+        bool primordial=parameters.Count==2&&parameters[0]=="primordial"&&parameters[1]=="confirmar";
+        bool choose=parameters.Count==2&&parameters[0]=="confirmar";
+        if(!primordial&&!choose) { p.SendErrorMessage("Consulta /especializacion lista.");return; }
+        var (change,reason)=primordial?VampirePaths.Unlock(profile,Living(p)):VampirePaths.Choose(profile,VampirePaths.Parse(parameters[1]),Living(p));
+        if(change==null) { p.SendErrorMessage(reason);return; }
+        Submit(p,view.Value.Session,change,(current,receipt)=>current.SendSuccessMessage(primordial?"Vampiro Primordial desbloqueado.":"Especialización confirmada: "+VampirePaths.Name(VampirePaths.Current(receipt.Current.State))),
+            expectedEpoch:_lifeEpoch.GetValueOrDefault(view.Value.Session,-1));
+    }
+
     private void XpCommand(CommandArgs args)
     {
         var view=ProgressView(args.Player);
@@ -855,14 +907,15 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var state=profile.State;var token=view.Value.Session;
         var action=args.Parameters.FirstOrDefault()?.ToLowerInvariant()??"lista";
         var now=Environment.TickCount64;
+        if(action=="primordial"&&state.Race=="vampiro") { VampireFor(p,args.Parameters);return; }
         if(action=="lista"&&args.Parameters.Count<=1)
         {
             ShowXp(p,state);
             if(state.Race=="vampiro")
             {
                 p.SendInfoMessage("Jerarquía racial: "+EvolutionEngine.RacialHierarchy(state));
-                p.SendInfoMessage("Especializaciones originales: "+string.Join(", ",EvolutionEngine.VampireSpecializations)+" (pendientes de activación).");
-                p.SendInfoMessage("Vampiro Primordial: desbloqueo pendiente de validación.");
+                p.SendInfoMessage("Especialización: "+VampirePaths.Name(VampirePaths.Current(state))+" | /especializacion lista");
+                p.SendInfoMessage($"Vampiro Primordial: {(VampirePaths.Primordial(state)?"Desbloqueado":VampirePaths.Eligible(state)?"Disponible":"Bloqueado")}");
                 return;
             }
             foreach(var branch in EvolutionEngine.ForRace(state.Race))
@@ -969,7 +1022,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var state = profile.State;
         var race = state.Race == "sin_elegir" ? "Sin elegir" : state.Race;
         p.SendInfoMessage($"ORIGINS | Raza {race} | Nivel {state.Level} | XP {state.Xp}");
-        p.SendInfoMessage($"Etapa {state.Stage} | Puntos libres {state.FreePoints} | Atributos {state.Attributes.Values.Sum(x=>(long)x)} | Habilidades {state.Abilities.Count}");
+        p.SendInfoMessage($"Etapa {state.Stage} | Puntos libres {state.FreePoints} | Atributos {AttributeEngine.All.Sum(id=>AttributeEngine.Points(state,id))} | Habilidades {state.Abilities.Count}");
         if (state.Race != "sin_elegir")
             {
             p.SendInfoMessage($"Sangre {state.Blood} | Determinación {state.Determination}");
@@ -987,6 +1040,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var core = _core;
         if (core == null) return;
         var p = args.Player;
+        if(args.Parameters.Count>0&&args.Parameters[0]=="atributos") { AttributesFor(p,args.Parameters.Skip(1).ToArray());return; }
+        if(args.Parameters.Count>0&&args.Parameters[0]=="especializacion") { VampireFor(p,args.Parameters.Skip(1).ToArray());return; }
         string action = args.Parameters.Count switch
         {
             0 => "estado",
@@ -996,7 +1051,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.0-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.1-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

@@ -1,0 +1,40 @@
+# ORIGINS 0.12.1-dev — cierre funcional de fase 12
+
+## Diseño recuperado y balance propuesto
+Diez atributos originales: Fuerza, Vitalidad, Resistencia, Agilidad, Inteligencia, Espíritu, Destreza, Dominio, Suerte, Adaptabilidad. Un punto libre por nivel; Humano recibe uno adicional por cada múltiplo de diez niveles alcanzado desde esta actualización (sin retroactividad). Los puntos se comparten con entrenamiento de habilidades. Se permite asignar 1–100 por transacción, máximo 100 por atributo. No hay reasignación en esta candidata. Los números de balance detallados no se recuperaron del diseño; los siguientes son propuestas explícitas, no valores originales:
+
+| Atributo | Por punto efectivo |
+| --- | --- |
+| Fuerza | +0,5% daño PvE confirmado por motor |
+| Vitalidad | +0,05 HP/5 s y +0,5% curación racial; respeta recursos y condición solar |
+| Resistencia | +0,25 defensa y +0,1 pp resistencia teóricas; efectos nativos por umbral |
+| Agilidad | +0,5% movilidad teórica; Swiftness al alcanzar 25%, no velocidad arbitraria |
+| Inteligencia | +1% duración de habilidades |
+| Espíritu | +0,05 pp absorción sobre golpe PvE confirmado, con recurso positivo, máximo total 100% |
+| Destreza | +0,5% daño adicional en crítico confirmado por motor |
+| Dominio | -0,25% enfriamiento base, nunca menor a duración |
+| Suerte | +0,5% XP base de baja; fracciones persistentes |
+| Adaptabilidad | +0,5% recurso base por baja; fracciones persistentes, sin sobrecargar el máximo |
+
+Afinidades propuestas: Humano Adaptabilidad, Vampiro Espíritu, Demonio Fuerza, Ángel Vitalidad, Elfo Agilidad, No muerto Resistencia, Licántropo Destreza, Dracónido Inteligencia, Enano Dominio, Slime Suerte. La afinidad añade 20% de los puntos invertidos escalado por calidad genética existente (0,9–1,25×). En cero inversión no se altera el balance anterior. Las bonificaciones de daño racial nuevas no se aplican al PvP. La regeneración, drenaje y recuperación comparten los límites anteriores. En modo observe no se aplican nuevas pasivas de combate o protección; la progresión persistente continúa.
+
+## Vampiro
+La especialización es elección única permanente, independiente de genética, jerarquía y Primordial. No se añade requisito de nivel no recuperado.
+- Berserker: multiplicador de daño 1 + 0,25 × fracción de vida perdida.
+- Noble: +10% daño y curación, +8 defensa y +10 pp resistencia teórica.
+- Sanguíneo: +2 pp absorción antes del multiplicador de evento, +20% regeneración.
+- Primordial: desbloqueo manual permanente al alcanzar los requisitos recuperados, 100000 HP de drenaje confirmado y 30 lunas de sangre completas. Añade un multiplicador ×1,10 al daño y curación, +1 pp absorción, +8 defensa y +10 pp resistencia teórica. No reemplaza la jerarquía ni la especialización. No se conceden hitos por paquetes sin confirmación ni por cambiar el valor de vida directamente.
+
+## Compatibilidad y límites
+La defensa y resistencia lunar, de atributo y de ruta se combinan en el modelo de protección (tope 95% resistencia teórica); se traducen a Ironskin (+8), Endurance (10%) y, para movilidad, Swiftness (25%), sin duplicar una poción existente y sin reemplazar una duración mayor observada. Un cliente vanilla no admite escribir atributos arbitrarios por paquete. Este adaptador NO aplica defensa o resistencia exacta por encima de los buffs nativos ni altera HP para compensar daño previo. No se anuncia 1.0 hasta resolver/aceptar explícitamente esta limitación y validar clientes gráficos y carga real.
+
+## Comandos
+- /atributos lista; /atributos asignar <atributo> <cantidad>
+- /especializacion lista; /especializacion confirmar berserker|noble|sanguineo
+- /especializacion primordial confirmar (también /evolucion primordial confirmar)
+- Si alias ocupado: /origins atributos ... y /origins especializacion ...
+- Los cambios exigen cuenta autenticada, vida, SSC, permiso origins.skill, PvP desactivado y perfil operativo. La confirmación al jugador llega del escritor transaccional; una revisión obsoleta no puede duplicar gasto.
+- Se reutiliza SQLite v8 con claves or_stat_*, or_vamp_spec, or_vamp_prim, or_xp_frac y or_res_frac; no se modifica el esquema ni se reinician perfiles. Los valores fraccionarios son millonésimas persistentes. Una copia de seguridad de datos y DLL anterior sigue siendo obligatoria antes de instalar.
+
+## Verificación
+La base #83 pasó 126/126 pruebas y cuatro clientes TShock. La candidata agrega matriz de diez atributos × diez razas × siete genéticas, gasto y duplicado SQLite, precisión de recompensas, especializaciones, Primordial, efectos y comandos reales con semilla sintética de hitos en el servidor detenido. La CI correspondiente debe aprobar antes de instalar el binario. Validación real PC/Android, prueba de carga a escala objetivo y valores arbitrarios de daño entrante siguen sujetos a aceptación; no se declara estable.

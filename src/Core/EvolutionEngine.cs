@@ -47,9 +47,12 @@ internal static class ExperienceEngine
         if(raw<=0) return p;
         int percent=(p.Race=="humano"?20:0)+EvolutionEngine.Bonus(p,kind,mission);
         long value=raw+(long)raw*percent/100;
+        if(!mission&&kind!=EnemyClass.None)
+        { p=AttributeEngine.RewardFraction(p,"suerte","or_xp_frac",raw,out int extra); value+=extra; }
         long xp=p.Xp>long.MaxValue-value?long.MaxValue:p.Xp+value;
         int level=Math.Max(p.Level,Level(xp)); // never reduce legacy profiles
-        var next=p with { Xp=xp,Level=level,FreePoints=(int)Math.Min(1000000,(long)p.FreePoints+level-p.Level) };
+        int humanBonus=p.Race=="humano"?Math.Max(0,level/10-p.Level/10):0;
+        var next=p with { Xp=xp,Level=level,FreePoints=(int)Math.Min(1000000,(long)p.FreePoints+level-p.Level+humanBonus) };
         return next with { Stage=RacialPassives.Stage(next,rules) };
     }
     public static EvolutionProgress Credit(EvolutionProgress e,KillReward reward)
@@ -88,8 +91,7 @@ internal static class EvolutionEngine
         ?VampireHierarchy.Last(x=>x.Level<=Math.Clamp(p.Level,1,100)).Name:null;
     public static readonly IReadOnlyList<string> VampireSpecializations=
         Array.AsReadOnly(new[]{"Berserker","Noble","Sanguíneo"});
-    // Eligibility evidence only: unlocking remains disabled until persistent counters
-    // and the complete original requirements are verified.
+    // Persistent evidence used by the independent Primordial unlock.
     public static Change? CreditVampireDrain(Profile p,int confirmedHp)
     {
         if(p.State.Race!="vampiro"||confirmedHp<=0) return null;

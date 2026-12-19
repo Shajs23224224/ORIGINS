@@ -56,6 +56,75 @@ static object? Sql(string folder, string sql)
 var json = Resource.Read("vampiro.json");
 var rules = Rules.Parse(json);
 
+Test("Cierre: cien atributos de las diez razas y 70 genéticas con gasto atómico", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    int[] rolls=[0,1000,7000,8500,9400,9800,9980];
+    foreach(var race in Races.All.Values)
+    foreach(var quality in Enum.GetValues<GeneticQuality>())
+    {
+        var state=Races.Choose(p,race.Id,true,rules,rolls[(int)quality]).Next with { FreePoints=10 };
+        foreach(var id in AttributeEngine.All)
+        {
+            var next=AttributeEngine.Assign(p with { State=state },id,1,true).Change!;
+            state=next.Next;
+            Assert(AttributeEngine.Points(state,id)==1);
+            double expected=id==AttributeEngine.Affinity(race.Id)?1+GeneticsEngine.Advantage(.2,quality):1;
+            Assert(Math.Abs(AttributeEngine.Effective(state,id)-expected)<1e-9);
+        }
+        Assert(state.FreePoints==0&&AttributeEngine.All.Sum(id=>AttributeEngine.Points(state,id))==10);
+        Assert(AttributeEngine.Assign(p with { State=state },"fuerza",1,true).Change==null);
+        Assert(AttributeEngine.Assign(p with { State=state },"or_vamp_prim",1,true).Change==null);
+        Assert(RacialEffects.Damage(state,1000,true,20,100,LunarEvent.None)>1000);
+        Assert(RacialPassives.RateExact(state,rules,20,100,false,true)>0);
+        Assert(RacialPassives.RecoveryExact(state,rules,false,true,true).Hp>0);
+    }
+});
+Test("Cierre: puntos persistentes, duplicados, límite, fracciones y afinidad", () =>
+{
+    var folder=Db();using var store=new ProfileStore(folder);var v=Player();var p=Join(store,v);
+    var chosen=Races.Choose(p,"vampiro",true,rules,1000);
+    p=store.Apply(v,chosen with { Next=chosen.Next with { FreePoints=100 } },201).Current;
+    var assignment=AttributeEngine.Assign(p,"resistencia",100,true).Change!;
+    var saved=store.Apply(v,assignment,202);
+    Assert(saved.Result==Commit.Saved&&saved.Current.State.FreePoints==0&&AttributeEngine.Points(saved.Current.State,"resistencia")==100);
+    Assert(store.Apply(v,assignment,203).Result==Commit.Duplicate);
+    Assert(AttributeEngine.Assign(saved.Current with { State=saved.Current.State with { FreePoints=1 } },"resistencia",1,true).Change==null);
+    var b=RacialEffects.Protection(saved.Current.State,LunarEvent.None);
+    Assert(b.DefenseFlat==25&&b.Resistance==10&&LunarHeritage.NativeProtection(0,b)==(true,true));
+    var state=saved.Current.State with { Attributes=saved.Current.State.Attributes.SetItem(AttributeEngine.Key("suerte"),1) };
+    int sum=0;
+    for(int i=0;i<100;i++) { state=AttributeEngine.RewardFraction(state,"suerte","or_xp_frac",5,out int extra);sum+=extra; }
+    Assert(sum==2&&state.Attributes.GetValueOrDefault("or_xp_frac")==500000);
+});
+Test("Cierre: las tres especializaciones y Primordial son independientes de jerarquía y genética", () =>
+{
+    using var store=new ProfileStore(Db());var v=Player();var p=Join(store,v);
+    var chosen=Races.Choose(p,"vampiro",true,rules,1000);
+    p=store.Apply(v,chosen,201).Current;
+    foreach(var path in new[]{VampirePath.Berserker,VampirePath.Noble,VampirePath.Sanguine})
+    {
+        var changed=VampirePaths.Choose(p,path,true).Change!.Next;
+        Assert(VampirePaths.Current(changed)==path&&changed.Evolution==p.State.Evolution);
+        Assert(VampirePaths.Choose(p with { State=changed },path,true).Change==null);
+        var bonus=VampirePaths.Bonus(changed,20,100);
+        if(path==VampirePath.Berserker) Assert(Math.Abs(bonus.DamageMultiplier-1.2)<1e-9);
+        if(path==VampirePath.Noble) Assert(bonus.Defense==8&&bonus.Resistance==10&&bonus.HealingMultiplier==1.1);
+        if(path==VampirePath.Sanguine) Assert(bonus.DrainBps==200&&bonus.HealingMultiplier==1.2);
+    }
+    Assert(VampirePaths.Unlock(p,true).Change==null);
+    var spec=VampirePaths.Choose(p,VampirePath.Noble,true).Change!;
+    p=store.Apply(v,spec,202).Current;
+    p=store.Apply(v,new Change(Guid.NewGuid(),"test_milestones",p.Revision,p.State with { Evolution=p.State.Evolution with { AbsorbedHp=100000,BloodMoons=30 } }),203).Current;
+    var unlocked=store.Apply(v,VampirePaths.Unlock(p,true).Change!,204).Current;
+    Assert(VampirePaths.Primordial(unlocked.State)&&VampirePaths.Current(unlocked.State)==VampirePath.Noble);
+    Assert(unlocked.State.Evolution==p.State.Evolution&&VampirePaths.Unlock(unlocked,true).Change==null);
+    Assert(RacialEffects.Damage(unlocked.State,100,false,100,100,LunarEvent.None)==121);
+    Assert(RacialPassives.RateExact(unlocked.State,rules,60,100,false,false)==300);
+    Assert(RacialEffects.Protection(unlocked.State,LunarEvent.None).Resistance==20);
+    var other=unlocked.State with { Race="humano" };
+    Assert(!VampirePaths.Primordial(other)&&VampirePaths.Current(other)==VampirePath.None);
+});
 Test("Fase 12: cohorte lunar excluye muerte, reconexión y llegada tardía", () =>
 {
     var cohort=new NightAttendance();

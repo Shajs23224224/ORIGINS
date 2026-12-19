@@ -41,7 +41,9 @@ internal static class RacialSkills
         var reward=ExperienceEngine.Classify(npcType,maxHp,boss,complete);
         if(reward.Class==EnemyClass.None) return null;
         int value=state.Race=="vampiro"?(reward.BossResource?rules.Blood.BossKill:rules.Blood.NormalKill):(reward.BossResource?10:3);
-        var next=SetResource(state,Resource(state)+value);
+        state=AttributeEngine.RewardFraction(state,"adaptabilidad","or_res_frac",value,out int extra);
+        var next=SetResource(state,Resource(state)+value+extra);
+        if(Resource(next)==Capacity) next=next with { Attributes=next.Attributes.Remove("or_res_frac") };
         next=next with { Evolution=ExperienceEngine.Credit(state.Evolution,reward) };
         next=ExperienceEngine.AddXp(next,rules,reward.Xp,reward.Class);
         if(state.Race=="slime")

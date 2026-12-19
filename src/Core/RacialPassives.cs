@@ -34,9 +34,9 @@ internal static class RacialPassives
         {
             if(active) rate+=rules.Frenzy.BonusBps;
             var lunarBonus=LunarHeritage.Calculate(p.Evolution.LunarNights,lunar);
-            return Math.Clamp((rate+lunarBonus.DrainBps)*lunarBonus.DrainMultiplier,0,10000);
+            return Math.Clamp((rate+lunarBonus.DrainBps+AttributeEngine.DrainBps(p)+VampirePaths.Bonus(p,hp,max).DrainBps)*lunarBonus.DrainMultiplier,0,10000);
         }
-        return Math.Clamp(rate,0,10000);
+        return Math.Clamp(rate+AttributeEngine.DrainBps(p),0,10000);
     }
     public static int HealingCap(Progress p,Rules rules) => p.Race=="vampiro"
         ? LunarHeritage.HealingCap(rules.Drain.CapRollingSecond,p.Evolution.LunarNights)
@@ -53,22 +53,24 @@ internal static class RacialPassives
             "no_muerto" when !day=>(boss?4:1)+bonus,
             _=>0
         };
-        return GeneticsEngine.Advantage(heal,(GeneticQuality)p.Evolution.GeneticQuality);
+        return GeneticsEngine.Advantage(heal,(GeneticQuality)p.Evolution.GeneticQuality)*AttributeEngine.HealingFactor(p);
     }
     public static int KillHeal(Progress p,bool boss,bool day,int hp,int max) => (int)Math.Round(KillHealExact(p,boss,day,hp,max),MidpointRounding.AwayFromZero);
     private static int ScaleHeal(Progress p,int hp) => hp<=0?0:Math.Max(1,(int)Math.Round(GeneticsEngine.Advantage(hp,(GeneticQuality)p.Evolution.GeneticQuality),MidpointRounding.AwayFromZero));
     public static (double Hp,int Seconds) RecoveryExact(Progress p,Rules rules,bool day,bool forest,bool active,LunarEvent lunar=LunarEvent.None)
     {
         if(RacialSkills.Resource(p)<=0) return default;
+        double factor=AttributeEngine.HealingFactor(p)*VampirePaths.Bonus(p,100,100).HealingMultiplier;
+        double vital=AttributeEngine.VitalPulse(p);
         if(p.Race=="vampiro")
         {
             var bonusLunar=LunarHeritage.Calculate(p.Evolution.LunarNights,lunar);
             return !day||bonusLunar.IgnoreSun
-                ?(GeneticsEngine.Advantage(rules.Night.Heal,(GeneticQuality)p.Evolution.GeneticQuality)*bonusLunar.Regeneration,rules.Night.PeriodSeconds)
+                ?((GeneticsEngine.Advantage(rules.Night.Heal,(GeneticQuality)p.Evolution.GeneticQuality)+vital)*bonusLunar.Regeneration*factor,rules.Night.PeriodSeconds)
                 :default;
         }
         int bonus=AbilityCatalog.PassiveBonus(p);
-        return p.Race switch
+        (double Hp,int Seconds) terms=p.Race switch
         {
             "angel" when day=>(GeneticsEngine.Advantage((active?2:1)+bonus,(GeneticQuality)p.Evolution.GeneticQuality),5),
             "elfo" when forest=>(GeneticsEngine.Advantage((active?2:1)+bonus,(GeneticQuality)p.Evolution.GeneticQuality),6),
@@ -76,6 +78,8 @@ internal static class RacialPassives
             "enano" when active=>(GeneticsEngine.Advantage(1+bonus,(GeneticQuality)p.Evolution.GeneticQuality),8),
             _=>default
         };
+        if(terms.Seconds==0) return vital>0?(vital*factor,5):default;
+        return ((terms.Hp+vital*terms.Seconds/5d)*factor,terms.Seconds);
     }
     public static (int Hp,int Seconds) Recovery(Progress p,Rules rules,bool day,bool forest,bool active,LunarEvent lunar=LunarEvent.None)
     {
