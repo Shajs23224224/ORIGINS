@@ -390,6 +390,9 @@ def smoke(lab):
                 cmd("!originslab OriginsCuatro OrigenRaza1 hp",f"HP OrigenRaza1 {20+amount}/100")
                 cmd("diagnostico",f"Curación enviada 1 .*sincronizadas 1 .*HP {amount} .*inciertas 0")
                 check(True,"TShock acepta HP posterior y el puente confirma una sola solicitud")
+                # La calidad genética puede agotar el presupuesto de curación en el primer golpe.
+                # Este caso exige una segunda solicitud INDEPENDIENTE, fuera de la ventana móvil de 1000 ms.
+                time.sleep(1.1)
                 cmd("!originslab OriginsCuatro OrigenRaza1 health",r"caso health HP .*finalizado")
                 packet=vamp.waitpacket(66)
                 check(packet[0]==vamp.slot,"segundo envío independiente")
