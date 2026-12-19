@@ -1139,7 +1139,7 @@ foreach(var race in Races.All.Values)
         Assert(AbilityCatalog.Train(learned,form,true,true).Change==null);
         var upgraded=store.Apply(visit,AbilityCatalog.Train(learned,form,true,false).Change!,203).Current;
         Assert(upgraded.State.FreePoints==9 && AbilityCatalog.Terms(upgraded.State,form,activeRules)==(40,20,180));
-        Assert(AbilityCatalog.Activate(upgraded,form,rules,204,true).Change==null);
+        Assert(AbilityCatalog.Activate(upgraded,form,rules with { Mode="observe" },204,true).Change==null);
         Assert(AbilityCatalog.Activate(upgraded,form,activeRules,204,false).Change==null);
         var used=store.Apply(visit,AbilityCatalog.Activate(upgraded,form,activeRules,204,true).Change!,204).Current;
         Assert(RacialSkills.Resource(used.State)==60 && used.State.Abilities[form.Id]==new Skill(2,384));
