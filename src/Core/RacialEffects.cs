@@ -13,7 +13,7 @@ internal static class RacialEffects
     {
         var b=p.Race=="vampiro"?LunarHeritage.Calculate(p.Evolution.LunarNights,lunar):LunarHeritage.Calculate(0,LunarEvent.None);
         var path=VampirePaths.Bonus(p,100,100);
-        return b with { DefenseFlat=b.DefenseFlat+AttributeEngine.Defense(p)+path.Defense,
+        return b with { DefenseFlat=b.DefenseFlat+path.Defense,
             Resistance=Math.Min(95,b.Resistance+AttributeEngine.Resistance(p)+path.Resistance) };
     }
 }

@@ -116,3 +116,9 @@ Se acepta la consola de TShock o una cuenta real autenticada con grupo efectivo 
 
 ### Antigüedad lunar (0.12.8-dev)
 La herencia acredita una noche en cada transición real de día a noche si la cuenta del vampiro está conectada con perfil cargado y modo active. Morir o desconectarse después del anochecer no elimina la noche ya acreditada. No se acredita dos veces durante la misma noche ni al entrar con una noche ya iniciada. Las lunas de sangre para Primordial conservan el requisito de permanecer conectado y vivo hasta el amanecer. /recurso muestra los contadores. Las mutaciones del calendario se confirman en SQLite con identificadores idempotentes antes de retirarse de la cola.
+
+### Resistencia porcentual (0.12.9-dev)
+- Se reemplaza la defensa plana del atributo por 0,25 puntos porcentuales de reducción por punto efectivo (1,75% con 7; 25% base con 100). La afinidad genética de No muerto y la defensa de otras fuentes raciales siguen intactas.
+- Al alcanzar 10% de reducción por atributo se refresca Endurance nativo de corta duración en sesiones PvE elegibles. El efecto nativo es compartido con la poción; no se equipan objetos, no se añade Ironskin ni se acorta una poción existente.
+- El residual sobre un golpe confirmado es (reducción objetivo - 10%)/90% cuando Endurance está presente o acaba de ser enviado. Sin Endurance se compensa el porcentaje completo. Ejemplo sin otros modificadores: 100 daño, 90 tras Endurance, 15 HP compensados, 75 daño neto para 100 puntos base.
+- El cliente vanilla calcula el golpe; el residual no evita daño letal, ni se garantiza exactitud combinada con otros efectos nativos o paquetes tardíos. Si el buff no se aplica después de enviarlo, la estimación conservadora puede dar menos protección; el efecto nativo puede durar brevemente tras cambiar PvP o modo. La compensación no aplica al PvP, no acredita absorción y respeta un único envío confirmado por vida.

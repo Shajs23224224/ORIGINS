@@ -146,7 +146,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.12.8.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.9.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -219,30 +219,61 @@ def smoke(lab,protection_test=False):
                 vamp.command("/atributos asignar resistencia 7")
                 vamp.until("Atributo asignado: resistencia")
                 vamp.command("/atributos lista")
-                vamp.until("Defensa racial +1.750")
+                vamp.until("Defensa racial +0.000")
+                vamp.until("Resistencia (atributo) 1.750%")
                 vamp.send(16,struct.pack("<Bhh",vamp.slot,80,100))
                 time.sleep(.3)
                 cmd(prefix+"hp","HP "+name+" 80/100")
-                npc_log=cmd(prefix+"protection-npc",r"PROTECT_NPC [0-9]+ daño 20")
+                npc_log=cmd(prefix+"protection-npc",r"PROTECT_NPC [0-9]+ daño 60")
                 npc=int(re.search(r"PROTECT_NPC (\d+)",npc_log).group(1))
                 vamp.send(16,struct.pack("<Bhh",vamp.slot,80,100))
                 # Packet 117, player, source flags NPC, index, raw damage, direction,
                 # PvP/critical flags and immunity group. TShock processes the real Hurt.
-                vamp.send(117,struct.pack("<BBhhBBB",vamp.slot,2,npc,20,1,0,255))
+                vamp.send(117,struct.pack("<BBhhBBB",vamp.slot,2,npc,60,1,0,255))
                 time.sleep(.15)
                 hit_log=cmd(prefix+"hp","HP "+name+" [0-9]+/100")
                 hp=int(re.search("HP "+name+r" (\d+)/100",hit_log).group(1))
-                check(60<=hp<80,"TShock aplica golpe PvE en el motor antes de compensar")
+                check(hp==20,"TShock aplica golpe PvE de 60 HP en el motor antes de compensar")
                 vamp.send(16,struct.pack("<Bhh",vamp.slot,hp,100))
                 packet=vamp.waitpacket(66)
                 slot,amount=struct.unpack("<Bh",packet[:3])
-                check(slot==vamp.slot and amount==1,"Resistencia 7: compensación de +1 HP sin Piel de hierro")
+                check(slot==vamp.slot and amount==1 and not ({5,114}&vamp.buff_ids),"Resistencia 7: 1,75% de 60 HP sin buff nativo")
                 vamp.send(16,struct.pack("<Bhh",vamp.slot,hp+amount,100))
                 time.sleep(.35)
                 cmd(prefix+"hp",f"HP {name} {hp+amount}/100")
                 vamp.command("/atributos lista")
                 vamp.until("HP protegidos confirmados esta vida: 1")
                 check(True,"Resistencia: protección confirmada sin acreditar absorción")
+                cmd("!originsowner puntos "+name+" 93","OWNER confirmado: puntos")
+                vamp.command("/atributos asignar resistencia 93")
+                vamp.until("Atributo asignado: resistencia")
+                vamp.command("/atributos lista")
+                vamp.until("Resistencia (atributo) 25.000%")
+                if 114 not in vamp.buff_ids:
+                    buff=vamp.waitpacket(55)
+                    check(struct.unpack_from("<H",buff,1)[0]==114,"Paquete Endurance nativo")
+                check(114 in vamp.buff_ids and 5 not in vamp.buff_ids,"Resistencia 100: Endurance nativo, sin Piel de hierro")
+                # Simular informe del cliente vanilla: 60 bruto, 54 tras Endurance.
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,80,100))
+                time.sleep(1.1)
+                cmd(prefix+"hp","HP "+name+" 80/100")
+                npc_log=cmd(prefix+"protection-npc",r"PROTECT_NPC [0-9]+ daño 60")
+                npc=int(re.search(r"PROTECT_NPC (\d+)",npc_log).group(1))
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,80,100))
+                vamp.send(117,struct.pack("<BBhhBBB",vamp.slot,2,npc,60,1,0,255))
+                time.sleep(.15)
+                hit_log=cmd(prefix+"hp","HP "+name+" [0-9]+/100")
+                hp=int(re.search("HP "+name+r" (\d+)/100",hit_log).group(1))
+                check(20<=hp<80,"TShock registra segundo golpe PvE")
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,26,100))
+                packet=vamp.waitpacket(66)
+                slot,amount=struct.unpack("<Bh",packet[:3])
+                check(slot==vamp.slot and amount==9,"Resistencia 100: 6 HP nativos simulados + 9 compensados = 15 de 60")
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,35,100))
+                time.sleep(.35)
+                vamp.command("/atributos lista")
+                vamp.until("HP protegidos confirmados esta vida: 10")
+                check(True,"Resistencia 100: residual aplicado una sola vez")
             with connect("NochesVampiro") as vamp:
                 name="NochesVampiro"
                 prefix="!originslab "+name+" "+name+" "
@@ -286,13 +317,13 @@ def smoke(lab,protection_test=False):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.12.8-dev .*active")
+        cmd("estado","ORIGINS 0.12.9-dev .*active")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.12.8-dev")
+            one.until("ORIGINS 0.12.9-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -329,7 +360,7 @@ def smoke(lab,protection_test=False):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.12.8-dev")
+                    one.until("ORIGINS 0.12.9-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -348,7 +379,7 @@ def smoke(lab,protection_test=False):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.12.8-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.9-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -858,7 +889,7 @@ def smoke(lab,protection_test=False):
             for mode in ("observe","active"):
                 owner.command("/originsowner modo "+mode)
                 owner.until("OWNER modo guardado: "+mode)
-                cmd("estado","ORIGINS 0.12.8-dev .*"+mode)
+                cmd("estado","ORIGINS 0.12.9-dev .*"+mode)
                 check(json.loads(config.read_text())["mode"]==mode,"modo persistente desde el juego: "+mode)
             owner.command("/origins owner perfil OrigenRaza1")
             owner.until("OWNER perfil | vampiro")

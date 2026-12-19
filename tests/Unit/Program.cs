@@ -129,7 +129,7 @@ Test("Cierre: cien atributos de las diez razas y 70 genéticas con gasto atómic
         Assert(RacialPassives.RecoveryExact(state,rules,false,true,true).Hp>0);
     }
 });
-Test("Resistencia progresiva: 7 puntos, 100 puntos, dificultades, fracciones y daño mínimo", () =>
+Test("Resistencia porcentual: 7/40/50/100 puntos, fracciones y afinidad, sin defensa plana", () =>
 {
     using var store=new ProfileStore(Db());var profile=Join(store,Player());
     var p=Races.Choose(profile,"vampiro",true,rules,9999).Next;
@@ -137,16 +137,28 @@ Test("Resistencia progresiva: 7 puntos, 100 puntos, dificultades, fracciones y d
     Assert(DamageProtection.Compensation(20,4,.5,RacialEffects.Protection(p,LunarEvent.None),ref carry)==0);
     p=p with { Attributes=p.Attributes.SetItem(AttributeEngine.Key("resistencia"),7) };
     var bonus=RacialEffects.Protection(p,LunarEvent.None);
-    Assert(Math.Abs(bonus.DefenseFlat-1.75)<1e-9&&Math.Abs(bonus.Resistance-.7)<1e-9);
-    Assert(DamageProtection.Compensation(20,4,.5,bonus,ref carry)==1);
+    Assert(bonus.DefenseFlat==0&&Math.Abs(bonus.Resistance-1.75)<1e-9&&!AttributeEngine.NativeResistance(p));
+    Assert(DamageProtection.Compensation(60,4,.5,bonus,ref carry)==1);
     carry=0; int sum=0;
-    for(int i=0;i<4;i++) sum+=DamageProtection.Compensation(8,0,.5,bonus,ref carry);
-    Assert(sum>=3); // fractions survive small hits
+    for(int i=0;i<10;i++) sum+=DamageProtection.Compensation(20,0,.5,bonus,ref carry);
+    Assert(sum==3&&Math.Abs(carry-.5)<1e-9);
+    p=p with { Attributes=p.Attributes.SetItem(AttributeEngine.Key("resistencia"),40) };
+    bonus=RacialEffects.Protection(p,LunarEvent.None);
+    carry=0; Assert(AttributeEngine.NativeResistance(p)&&bonus.Resistance==10&&DamageProtection.Compensation(90,0,1,bonus,ref carry,true)==0);
+    Assert(DamageProtection.Compensation(100,0,1,bonus,ref carry)==10);
+    p=p with { Attributes=p.Attributes.SetItem(AttributeEngine.Key("resistencia"),50) };
+    bonus=RacialEffects.Protection(p,LunarEvent.None);
+    carry=0; Assert(bonus.Resistance==12.5&&DamageProtection.Compensation(90,0,.5,bonus,ref carry,true)==2&&Math.Abs(carry-.5)<1e-9);
     p=p with { Attributes=p.Attributes.SetItem(AttributeEngine.Key("resistencia"),100) };
     bonus=RacialEffects.Protection(p,LunarEvent.None);
-    carry=0; Assert(DamageProtection.Compensation(20,0,.5,bonus,ref carry)==13);
-    carry=0; Assert(DamageProtection.Compensation(20,0,1,bonus,ref carry)==19);
-    Assert(DamageProtection.Compensation(1,0,1,bonus,ref carry)==0);
+    carry=0; Assert(bonus.Resistance==25&&bonus.DefenseFlat==0&&DamageProtection.Compensation(100,0,.5,bonus,ref carry)==25);
+    carry=0; Assert(DamageProtection.Compensation(90,0,.5,bonus,ref carry,true)==15);
+    carry=0; Assert(DamageProtection.Compensation(90,0,1,bonus,ref carry,true)==15); // no factor of difficulty on %
+    Assert(DamageProtection.Compensation(1,0,1,bonus,ref carry,true)==0);
+    var undead=p with { Race="no_muerto" };
+    Assert(Math.Abs(AttributeEngine.Resistance(undead)-31.25)<1e-9);
+    var aged=p with { Evolution=p.Evolution with { LunarNights=100 } };
+    Assert(RacialEffects.Protection(aged,LunarEvent.None).DefenseFlat==25);
 });
 Test("Protección: exige pérdida real no letal, serial nuevo, sin sanar por encima de la pérdida", () =>
 {

@@ -58,7 +58,7 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 int target=NPC.NewNPC(new EntitySource_DebugCommand(),x,y,NPCID.BlueSlime);
                 var source=Main.npc[target];
                 source.position=last.TPlayer.position+new Microsoft.Xna.Framework.Vector2(24,0);
-                source.damage=20;
+                source.damage=60;
                 Console.WriteLine($"PROTECT_NPC {target} daño {source.damage}");
                 return;
             }

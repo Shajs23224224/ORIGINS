@@ -168,6 +168,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     {
         public bool PendingVampireDrain, PendingProtection;
         public double ProtectionFraction;
+        public long NativeEnduranceUntil;
         public long ProtectedHp;
         public long Hits,DrainHp,RecoveryHp,Uncertain;
         public double RecoveryFraction, KillFraction;
@@ -176,8 +177,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
         public readonly AbilityLife Abilities=new();
         public long SeenReport;
     }
-    private readonly record struct HurtEvidence(long Epoch,int Before,int Max,int RawLimit,long Serial,long At);
-    private readonly record struct ProtectionLoss(int Slot,long Epoch,int Hp,int Max,int Loss,long Serial,long At);
+    private readonly record struct HurtEvidence(long Epoch,int Before,int Max,int RawLimit,long Serial,long At,bool NativeEndurance);
+    private readonly record struct ProtectionLoss(int Slot,long Epoch,int Hp,int Max,int Loss,long Serial,long At,bool NativeEndurance);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,HurtEvidence> _hurtEvidence=new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,ProtectionLoss> _protectionLosses=new();
     private long _protectedHp;
@@ -477,8 +478,9 @@ public sealed class OriginsPlugin : TerrariaPlugin
             Interlocked.Increment(ref _rewardRejected);
     }
 
-    // Retain native mobility but do not create ironskin/endurance buffs from
-    // race points. Protection below uses confirmed nonlethal PvE loss.
+    // The resistance attribute unlocks the single native Endurance buff at
+    // 10%. The fractional residual is compensated after proven PvE damage.
+    // Do not grant Ironskin or modify equipment, and let existing buffs expire normally.
     private void LunarProtectionUpdate(Runtime core)
     {
         if(core.Config?.Mode!="active") return;
@@ -488,8 +490,18 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 core.Profiles?.Inspect(pair.Key,Identity(p)) is not { Error:false,Saved:{ } profile } view||
                 view.Session!=pair.Value||!Races.Known(profile.State.Race)) continue;
             if(AttributeEngine.Speed(profile.State)>=25) RefreshNativeProtection(p,BuffID.Swiftness);
+            if(AttributeEngine.NativeResistance(profile.State)&&
+                _lifeEpoch.TryGetValue(pair.Value,out long epoch)&&HealthFor(pair.Value,epoch) is { } life&&
+                (HasNativeEndurance(p.TPlayer)||p.TPlayer.buffType.Contains(0)))
+            {
+                RefreshNativeProtection(p,BuffID.Endurance);
+                // SetBuff sends a vanilla buff packet. Until the next buff list
+                // arrives, conservatively assume the short lease was applied.
+                System.Threading.Volatile.Write(ref life.NativeEnduranceUntil,Environment.TickCount64+2000);
+            }
         }
     }
+    private static bool HasNativeEndurance(Player player)=>player.buffType.Contains(BuffID.Endurance);
     private static void RefreshNativeProtection(TSPlayer p,int buff)
     {
         var player=p.TPlayer;
@@ -526,7 +538,10 @@ public sealed class OriginsPlugin : TerrariaPlugin
         long now=Environment.TickCount64;
         if(now-pre.At>1000||pre.Hp!=p.TPlayer.statLife||pre.Max!=p.TPlayer.statLifeMax||
             !HostileDamageSource(p.TPlayer,args.PlayerDeathReason,args.Damage)) return;
-        _hurtEvidence[token]=new(epoch,pre.Hp,pre.Max,args.Damage*(args.Critical?2:1),pre.Serial,now);
+        bool endurance=HasNativeEndurance(p.TPlayer)||
+            (_health.TryGetValue(token,out var life)&&life.Epoch==epoch&&
+                now<System.Threading.Volatile.Read(ref life.NativeEnduranceUntil));
+        _hurtEvidence[token]=new(epoch,pre.Hp,pre.Max,args.Damage*(args.Critical?2:1),pre.Serial,now,endurance);
     }
 
     private static bool HostileDamageSource(Player player,Terraria.DataStructures.PlayerDeathReason reason,int damage)
@@ -567,7 +582,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(_hurtEvidence.TryRemove(token,out var hit)&&hit.Epoch==epoch&&report.Serial>hit.Serial&&
             _core?.Config?.Mode=="active"&&!p.TPlayer.hostile&&
             DamageProtection.Matches(hit.At,report.At,hit.Before,hit.Max,p.TPlayer.statLife,report.Hp,report.Max,hit.RawLimit))
-            _protectionLosses[token]=new(p.Index,epoch,report.Hp,report.Max,hit.Before-report.Hp,report.Serial,report.At);
+            _protectionLosses[token]=new(p.Index,epoch,report.Hp,report.Max,hit.Before-report.Hp,report.Serial,report.At,hit.NativeEndurance);
     }
 
     private static bool CanHeal(TSPlayer p) => p is { IsLoggedIn:true,RealPlayer:true,Active:true } &&
@@ -704,7 +719,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 life.Sync.Pending!=null||life.Sync.Blocked) continue;
             var bonus=RacialEffects.Protection(profile.State,lunar);
             int amount=DamageProtection.Compensation(loss.Loss,p.TPlayer.statDefense,
-                Main.masterMode ? 1 : Main.expertMode ? .75 : .5,bonus,ref life.ProtectionFraction);
+                Main.masterMode ? 1 : Main.expertMode ? .75 : .5,bonus,ref life.ProtectionFraction,
+                nativeEndurance:loss.NativeEndurance&&AttributeEngine.NativeResistance(profile.State));
             SendHeal(p,life,life.Sync.Protect(Interlocked.Increment(ref _healthSequence),
                 loss.Loss,amount,loss.Hp,loss.Max,now),protection:true);
         }
@@ -1022,7 +1038,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var protection=RacialEffects.Protection(state,CurrentLunarEvent());
             p.SendInfoMessage($"Daño +{AttributeEngine.DamagePercent(state,false):F3}% | crítico +{AttributeEngine.DamagePercent(state,true):F3}% | absorción +{AttributeEngine.DrainBps(state)/100:F3} pp");
             p.SendInfoMessage($"Defensa racial +{protection.DefenseFlat:F3} | reducción {protection.Resistance:F3}% | velocidad +{AttributeEngine.Speed(state):F3}%");
-            p.SendInfoMessage("Protección racial PvE: compensa daño no letal validado, sin alterar el escudo vanilla.");
+            p.SendInfoMessage($"Resistencia (atributo) {AttributeEngine.Resistance(state):F3}% | efecto nativo 10% {(AttributeEngine.NativeResistance(state)?"desbloqueado":"a partir del 10%")}.");
+            p.SendInfoMessage("Protección PvE: Endurance nativo al umbral; compensa solo la reducción restante de daño no letal validado. Sin alterar escudo vanilla.");
             if(_health.TryGetValue(view.Value.Session,out var health))
                 p.SendInfoMessage($"HP protegidos confirmados esta vida: {health.ProtectedHp}");
             p.SendInfoMessage("Usa /atributos asignar <atributo> <cantidad>. Gasto permanente de puntos libres.");
@@ -1157,7 +1174,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var lunar=LunarHeritage.Calculate(profile.State.Evolution.LunarNights,LunarEvent.None);
         p.SendInfoMessage($"Herencia Lunar | {profile.State.Evolution.LunarNights} noches | daño +{lunar.Damage:F2}% | absorción +{lunar.DrainBps/100:F3} pp | regeneración x{lunar.Regeneration:F3}");
         p.SendInfoMessage($"Calendario | mundo {(Main.dayTime?"día":"noche")} | anocheceres con sesión vampira conectada | lunas de sangre completas {profile.State.Evolution.BloodMoons}");
-        p.SendInfoMessage($"Defensa teórica +{lunar.DefenseFlat:F3} | resistencia teórica {lunar.Resistance:F3}% | cupo {RacialPassives.HealingCap(profile.State,rules)} HP/s | protección racial progresiva en PvE no letal.");
+        p.SendInfoMessage($"Defensa teórica +{lunar.DefenseFlat:F3} | resistencia teórica {lunar.Resistance:F3}% | cupo {RacialPassives.HealingCap(profile.State,rules)} HP/s | protección racial progresiva en PvE no letal; Resistencia nativa al 10%.");
     }
 
     private void ShowProfile(CommandArgs args)
@@ -1336,7 +1353,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.8-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.9-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

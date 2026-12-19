@@ -38,8 +38,9 @@ internal static class AttributeEngine
     // +4% de frecuencia de regeneración por punto efectivo de Vitalidad.
     public static double RecoveryFrequency(Progress p)=>1+Effective(p,"vitalidad")*.04;
     public static double DrainBps(Progress p)=>Effective(p,"espiritu")*5;
-    public static double Defense(Progress p)=>Effective(p,"resistencia")*.25;
-    public static double Resistance(Progress p)=>Effective(p,"resistencia")*.1;
+    // Resistencia no concede defensa plana; concede reducción porcentual.
+    public static double Resistance(Progress p)=>Effective(p,"resistencia")*.25;
+    public static bool NativeResistance(Progress p)=>Resistance(p)>=10;
     public static double Speed(Progress p)=>Effective(p,"agilidad")*.5;
     public static double DurationFactor(Progress p)=>1+Effective(p,"inteligencia")*.01;
     public static double CooldownFactor(Progress p)=>1-Effective(p,"dominio")*.0025;
