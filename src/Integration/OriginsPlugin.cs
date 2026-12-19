@@ -176,6 +176,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 var cmd = new Command(HandleCommand, "origins")
                 { HelpText = "Estado de ORIGINS. Administración con origins.admin." };
                 hooks.Bind(() => Commands.ChatCommands.Add(cmd), () => Commands.ChatCommands.Remove(cmd));
+                if (!Commands.ChatCommands.Any(c => c.Names.Contains("originsowner", StringComparer.OrdinalIgnoreCase)))
+                {
+                    var owner = new Command(OwnerCommand, "originsowner") { HelpText = "Operaciones restringidas al grupo owner." };
+                    hooks.Bind(() => Commands.ChatCommands.Add(owner), () => Commands.ChatCommands.Remove(owner));
+                }
+                else Info("Alias originsowner ocupado; usa /origins owner.");
                 if (!Commands.ChatCommands.Any(c => c.Names.Contains("perfil", StringComparer.OrdinalIgnoreCase)))
                 {
                     var alias = new Command(ShowProfile, "perfil") { HelpText = "Consulta tu perfil de ORIGINS." };
@@ -1022,7 +1028,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var state = profile.State;
         var race = state.Race == "sin_elegir" ? "Sin elegir" : state.Race;
         p.SendInfoMessage($"ORIGINS | Raza {race} | Nivel {state.Level} | XP {state.Xp}");
-        p.SendInfoMessage($"Etapa {state.Stage} | Puntos libres {state.FreePoints} | Atributos {AttributeEngine.All.Sum(id=>AttributeEngine.Points(state,id))} | Habilidades {state.Abilities.Count}");
+        p.SendInfoMessage($"Etapa {state.Stage} | Puntos libres {state.FreePoints} | Atributos {AttributeEngine.DisplayTotal(state)} | Habilidades {state.Abilities.Count}");
         if (state.Race != "sin_elegir")
             {
             p.SendInfoMessage($"Sangre {state.Blood} | Determinación {state.Determination}");
@@ -1035,11 +1041,87 @@ public sealed class OriginsPlugin : TerrariaPlugin
         p.SendInfoMessage($"Visitas {profile.Visits} | Conectado {Duration(view.Connected)} | Con vida {Duration(view.Alive)}");
     }
 
+    private void OwnerCommand(CommandArgs args)=>OwnerFor(args.Player,args.Parameters);
+
+    private static bool IsOwner(TSPlayer p)
+    {
+        if(p is not { RealPlayer:true,IsLoggedIn:true,Active:true,Account:not null } ||
+            p.Account.ID<=0 || !OwnerOperations.Allowed(true,true,true,p.Group?.Name,p.Account.Group)) return false;
+        try
+        {
+            var saved=Host.UserAccounts.GetUserAccountByID(p.Account.ID);
+            return saved!=null&&saved.ID==p.Account.ID&&saved.Registered==p.Account.Registered&&
+                OwnerOperations.Allowed(true,true,true,p.Group?.Name,saved.Group);
+        }
+        catch(Exception e) { Error("autorización owner",e);return false; }
+    }
+
+    private void OwnerFor(TSPlayer caller,IReadOnlyList<string> args)
+    {
+        if(!IsOwner(caller)) { caller.SendErrorMessage("Solo grupo owner.");return; }
+        var core=_core;
+        if(core?.Config is not { } rules||core.Profiles is not { } profiles)
+        { caller.SendErrorMessage("ORIGINS suspendido.");return; }
+        var issuer=Identity(caller);
+        if(profiles.Inspect(caller.Index,issuer) is not { Error:false,Saved:not null } session)
+        { caller.SendErrorMessage("Sesión owner no disponible.");return; }
+        var action=args.FirstOrDefault()?.ToLowerInvariant();
+        if(action is null or "ayuda")
+        {
+            caller.SendInfoMessage("/originsowner perfil <cuenta> | xp <cuenta> <cantidad> | puntos <cuenta> <cantidad>");
+            caller.SendInfoMessage("/originsowner recurso <cuenta> <0..100> | noches <cuenta> <cantidad> (vampiro). Cuentas conectadas.");
+            return;
+        }
+        if(action is not ("perfil" or "xp" or "puntos" or "recurso" or "noches")||args.Count!=(action=="perfil"?2:3))
+        { caller.SendErrorMessage("Uso: /originsowner ayuda.");return; }
+        var matches=Host.Players.Where(x=>x is { RealPlayer:true,IsLoggedIn:true,Active:true,Account:not null }&&
+            string.Equals(x.Account.Name,args[1],StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        if(matches.Length!=1) { caller.SendErrorMessage("Cuenta conectada no encontrada o ambigua.");return; }
+        var target=matches[0];
+        if(profiles.Inspect(target.Index,Identity(target)) is not { Error:false,Saved:{ } profile } view)
+        { caller.SendErrorMessage("Perfil objetivo no disponible.");return; }
+        var state=profile.State;
+        if(action=="perfil")
+        {
+            Info($"OWNER actor={issuer.Id} objetivo={profile.AccountId} acción=perfil");
+            caller.SendInfoMessage($"OWNER perfil | {state.Race} | nivel {state.Level} | XP {state.Xp} | libres {state.FreePoints} | recurso {RacialSkills.Resource(state)} | noches {state.Evolution.LunarNights}");
+            return;
+        }
+        if(rules.Mode!="active"||view.BloodDue)
+        { caller.SendErrorMessage("Requiere modo active y perfil al día.");return; }
+        if(!int.TryParse(args[2],System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out int amount))
+        { caller.SendErrorMessage("Cantidad inválida.");return; }
+        var (change,reason)=OwnerOperations.Prepare(profile,rules,issuer.Id,action,amount);
+        if(change==null) { caller.SendErrorMessage(reason);return; }
+        // The normal serialized, revision-checked writer owns every mutation.
+        try
+        {
+            var task=profiles.ApplyAsync(target.Index,view.Session,change);
+            _=task.ContinueWith(t=>
+            {
+                var outcome=t.Status==TaskStatus.RanToCompletion?t.Result.Result.ToString():"Error";
+                if(t.IsFaulted) _=t.Exception;
+                Info($"OWNER actor={issuer.Id} objetivo={profile.AccountId} acción={action} cantidad={amount} resultado={outcome}");
+                _completed.Enqueue(()=>
+                {
+                    if(!ReferenceEquals(Host.Players[caller.Index],caller)||!IsOwner(caller)||
+                        profiles.Inspect(caller.Index,issuer)?.Session!=session.Session) return;
+                    if(t.Status==TaskStatus.RanToCompletion&&t.Result.Result==Commit.Saved)
+                        caller.SendSuccessMessage("OWNER confirmado: "+action);
+                    else caller.SendErrorMessage("OWNER cambio no confirmado. Consulta el perfil.");
+                });
+            },TaskScheduler.Default);
+        }
+        catch(InvalidOperationException) { caller.SendErrorMessage("Perfil ocupado. Intenta nuevamente."); }
+    }
+
     private void HandleCommand(CommandArgs args)
     {
         var core = _core;
         if (core == null) return;
         var p = args.Player;
+        if(args.Parameters.Count>0&&string.Equals(args.Parameters[0],"owner",StringComparison.OrdinalIgnoreCase))
+        { OwnerFor(p,args.Parameters.Skip(1).ToArray());return; }
         if(args.Parameters.Count>0&&args.Parameters[0]=="atributos") { AttributesFor(p,args.Parameters.Skip(1).ToArray());return; }
         if(args.Parameters.Count>0&&args.Parameters[0]=="especializacion") { VampireFor(p,args.Parameters.Skip(1).ToArray());return; }
         string action = args.Parameters.Count switch

@@ -11,6 +11,10 @@ internal static class AttributeEngine
         "enano"=>"dominio","slime"=>"suerte",_=>""
     };
     private static readonly IReadOnlyDictionary<string,string> Keys=All.ToDictionary(x=>x,x=>"or_stat_"+x,StringComparer.Ordinal);
+    // Preserve historical display without treating old rows as allocated phase-12 stats.
+    public static long DisplayTotal(Progress p)=>All.Sum(id=>(long)Points(p,id))+
+        p.Attributes.Where(x=>!x.Key.StartsWith("or_",StringComparison.Ordinal)&&
+            !x.Key.StartsWith("abs_",StringComparison.Ordinal)&&x.Key!=RacialSkills.ResourceKey).Sum(x=>(long)x.Value);
     public static string Key(string id)=>Keys[id];
     public static int Points(Progress p,string id)=>Keys.TryGetValue(id,out var key)?Math.Clamp(p.Attributes.GetValueOrDefault(key),0,MaxPoints):0;
     public static double Effective(Progress p,string id)

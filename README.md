@@ -93,3 +93,14 @@ La fase final del plan inicial corresponde a optimización y ensayos multijugado
 
 ## ORIGINS 0.12.1-dev
 Atributos y rutas vampíricas: consulta [cierre funcional, comandos y límites](docs/CIERRE-FASE-12.md). No es 1.0 estable. SQLite v8 conserva los perfiles; los nuevos cambios emplean claves reservadas de la tabla attribute. Respaldar antes de actualizar.
+
+### Operaciones exclusivas del grupo `owner`
+
+- `/originsowner perfil <cuenta>`: consulta un perfil conectado.
+- `/originsowner xp <cuenta> <1..1000000>`: XP exacta y progresión de nivel, sin acreditar bajas ni misiones.
+- `/originsowner puntos <cuenta> <1..1000000>`: concede puntos libres.
+- `/originsowner recurso <cuenta> <0..100>`: establece el recurso de su raza.
+- `/originsowner noches <cuenta> <1..1000000>`: concede noches a un vampiro sin acreditar lunas de sangre ni HP absorbidos.
+- `/origins owner ...` es una ruta equivalente.
+
+Solo una cuenta real autenticada con grupo efectivo y persistente exactamente `owner`. No se crea el grupo, no se conceden permisos, no se acepta consola, `admin`, `superadmin`, comodines, herencia o grupo temporal por sí solo. El servidor debe configurar `owner` y restringir los permisos nativos de gestión de grupos a personas de confianza: ORIGINS no puede impedir que quien controla TShock/SQLite modifique la configuración externa. Los comandos administrativos ordinarios previamente existentes conservan `origins.admin`. Las mutaciones requieren modo active, perfil en línea, revisión válida y confirmación SQLite; se registran actor/objetivo/acción. No hay comandos de elevación, eliminación ni cambios de raza.

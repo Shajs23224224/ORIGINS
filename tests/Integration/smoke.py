@@ -722,6 +722,49 @@ def smoke(lab):
                 result=cmd("diagnostico",r"Rendimiento Origins .*")
                 check(re.search(r"Rendimiento Origins .*ticks [1-9][0-9]*",result)!=None,
                       "fase 12: telemetría de actualización y colas observable")
+    # Real TShock authorization, not merely a mock of HasPermission.
+    with run(lab,8,clients) as (cmd,connect):
+        cmd("!group add owner",r"Group owner was added successfully")
+        cmd("!group parent owner default",r'Parent of group "owner" set to "default"')
+        cmd("!group add origins_lab_admin",r"Group origins_lab_admin was added successfully")
+        cmd("!group parent origins_lab_admin default",r'Parent of group "origins_lab_admin" set to "default"')
+        cmd("!group addperm origins_lab_admin origins.admin",r"Group origins_lab_admin has been modified successfully")
+        cmd("!user group OriginsCuatro owner",r"Account OriginsCuatro has been changed to group owner")
+        cmd("!user group OrigenRaza0 origins_lab_admin",r"Account OrigenRaza0 has been changed to group origins_lab_admin")
+        cmd("!user group OrigenRaza2 superadmin",r"Account OrigenRaza2 has been changed to group superadmin")
+        cmd("!originsowner perfil OrigenRaza1","Solo grupo owner")
+        aid=account("OrigenRaza1");actor=account("OriginsCuatro")
+        def owner_values():
+            return sql("select xp,free_points,lunar_nights,blood_moons,absorbed_hp,kills_total from profile join progress using(account_id) where account_id=?",(aid,))[0]
+        before=owner_values()
+        with connect("OriginsCuatro") as owner, connect("OrigenRaza0") as admin, connect("OrigenRaza1") as target, connect("OrigenRaza2") as elevated:
+            admin.command("/origins diagnostico")
+            admin.until("ORIGINS | modo active")
+            for denied in (admin,target,elevated):
+                for operation in ("perfil OrigenRaza1","xp OrigenRaza1 100","puntos OrigenRaza1 1","recurso OrigenRaza1 80","noches OrigenRaza1 10"):
+                    denied.command("/originsowner "+operation)
+                    denied.until("Solo grupo owner")
+                denied.command("/origins owner perfil OrigenRaza1")
+                denied.until("Solo grupo owner")
+            check(owner_values()==before,"owner: administrador, superadmin y jugador no pueden mutar ni consultar el perfil")
+            owner.command("/origins owner perfil OrigenRaza1")
+            owner.until("OWNER perfil | vampiro")
+            owner.command("/originsowner xp OrigenRaza1 123")
+            owner.until("OWNER confirmado: xp")
+            owner.command("/originsowner puntos OrigenRaza1 7")
+            owner.until("OWNER confirmado: puntos")
+            owner.command("/originsowner recurso OrigenRaza1 80")
+            owner.until("OWNER confirmado: recurso")
+            owner.command("/originsowner noches OrigenRaza1 10")
+            owner.until("OWNER confirmado: noches")
+            owner.command("/originsowner noches OrigenRaza0 10")
+            owner.until("Noches: solo vampiros")
+            after=owner_values()
+            check(after[0]==before[0]+123 and after[1]>=before[1]+7 and after[2]==before[2]+10 and after[3:]==before[3:],
+                  "owner: cambios exactos sin falsificar bajas, sangre absorbida ni lunas de sangre")
+            check(sql("select blood from profile where account_id=?",(aid,))==[(80,)],"owner: recurso persistido")
+            check(sql("select kind from mutation where account_id=? and kind like 'owner_%' order by kind",(aid,))==
+                  [(f"owner_noches_{actor}",),(f"owner_puntos_{actor}",),(f"owner_recurso_{actor}",),(f"owner_xp_{actor}",)],"owner: auditoría actor y objetivo en SQLite")
     check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[] and sql("pragma user_version")==[(8,)],
           "fase 12: integridad v8 tras combate multijugador y evoluciones")
 

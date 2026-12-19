@@ -56,6 +56,52 @@ static object? Sql(string folder, string sql)
 var json = Resource.Read("vampiro.json");
 var rules = Rules.Parse(json);
 
+Test("Owner: autorización exacta sin herencia, comodines, consola ni grupo temporal", () =>
+{
+    Assert(OwnerOperations.Allowed(true,true,true,"owner","owner"));
+    foreach(var group in new[]{"admin","superadmin","default","OWNER","*","guest","child", ""})
+    {
+        Assert(!OwnerOperations.Allowed(true,true,true,group,group));
+        Assert(!OwnerOperations.Allowed(true,true,true,"owner",group));
+        Assert(!OwnerOperations.Allowed(true,true,true,group,"owner"));
+    }
+    Assert(!OwnerOperations.Allowed(false,true,true,"owner","owner"));
+    Assert(!OwnerOperations.Allowed(true,false,true,"owner","owner"));
+    Assert(!OwnerOperations.Allowed(true,true,false,"owner","owner"));
+    Assert(!OwnerOperations.Allowed(true,true,true,"owner",null));
+});
+Test("Owner: mutaciones limitadas para diez razas, sin premios de combate ni hitos falsos", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    foreach(var race in Races.All.Values)
+    {
+        var state=Races.Choose(p,race.Id,true,rules,1000).Next;
+        var target=p with { State=state };
+        var xp=OwnerOperations.Prepare(target,rules,42,"xp",10000).Change!;
+        Assert(xp.Kind=="owner_xp_42"&&xp.Next.Xp==10000&&xp.Next.Level==11);
+        Assert(xp.Next.FreePoints==state.FreePoints+10+(race.Id=="humano"?1:0));
+        Assert(xp.Next.Evolution==state.Evolution);
+        var points=OwnerOperations.Prepare(target,rules,42,"puntos",10).Change!;
+        Assert(points.Next.FreePoints==state.FreePoints+10);
+        var resource=OwnerOperations.Prepare(target,rules,42,"recurso",87).Change!;
+        Assert(RacialSkills.Resource(resource.Next)==87);
+        Assert(OwnerOperations.Prepare(target,rules,42,"recurso",101).Change==null);
+        Assert(OwnerOperations.Prepare(target,rules,42,"xp",0).Change==null);
+        Assert(OwnerOperations.Prepare(target,rules,42,"puntos",-1).Change==null);
+        Assert(OwnerOperations.Prepare(target,rules,0,"xp",100).Change==null);
+        var nights=OwnerOperations.Prepare(target,rules,42,"noches",100000).Change;
+        if(race.Id=="vampiro")
+            Assert(nights!=null&&nights.Next.Evolution.LunarNights==100000&&nights.Next.Evolution.BloodMoons==state.Evolution.BloodMoons&&nights.Next.Evolution.AbsorbedHp==state.Evolution.AbsorbedHp);
+        else Assert(nights==null);
+    }
+});
+Test("Perfil: conserva cifras históricas y no suma contadores internos como atributos", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    var state=p.State with { Attributes=p.State.Attributes.SetItem("vitalidad",15).SetItem("or_stat_fuerza",2).SetItem("or_vamp_spec",3)
+        .SetItem("or_res_frac",999999).SetItem("abs_1",20).SetItem("recurso_racial",50) };
+    Assert(AttributeEngine.DisplayTotal(state)==17&&AttributeEngine.Points(state,"vitalidad")==0);
+});
 Test("Cierre: cien atributos de las diez razas y 70 genéticas con gasto atómico", () =>
 {
     using var store=new ProfileStore(Db());var p=Join(store,Player());
