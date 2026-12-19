@@ -64,7 +64,7 @@ internal sealed record Rules(int Version, string Mode, string Race, Blood Blood,
                 Blood.BossKill is >= 0 and <= 100, "blood");
         Require(Drain.BaseBps >= 0 && Drain.BaseBps <= Drain.CriticalBps &&
                 Drain.CriticalBps <= 10000 && Drain.CriticalAtOrBelowPercent is >= 1 and <= 99 &&
-                Drain.CapRollingSecond is > 0 and <= 1000 && !Drain.Pvp, "drain");
+                Drain.CapRollingSecond is > 0 and <= 1000 , "drain");
         Require(Night.Heal >= 0 && Night.Heal <= Drain.CapRollingSecond &&
                 Night.PeriodSeconds is > 0 and <= 86400, "night");
         Require(Frenzy.DurationSeconds > 0 && Frenzy.CooldownSeconds >= Frenzy.DurationSeconds &&
@@ -150,3 +150,4 @@ internal static class ConfigFile
         return reader.ReadToEnd();
     }
 }
+

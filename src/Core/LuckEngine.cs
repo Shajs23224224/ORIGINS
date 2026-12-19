@@ -20,7 +20,22 @@ internal static class LuckEngine
     public static int Improve(int original,int range,double extra,Func<int,int> next,Func<double> unit)
     {
         if(range<=1||original<=0||original>=range||!double.IsFinite(extra)||extra<=0) return original;
-        // 100 allocated points, up to 125 effective with Divine Slime.
+        // For large investments sample the exact minimum of N uniform rolls
+        // in O(log range), avoiding thousands of RNG calls per loot check.
+        if(extra>8)
+        {
+            int n=(int)Math.Floor(extra);
+            if(unit()<extra-n) n++;
+            double u=unit();
+            int lo=0,hi=original;
+            while(lo<hi)
+            {
+                int mid=lo+(hi-lo)/2;
+                double cdf=1-Math.Pow(1-(mid+1d)/range,n);
+                if(u<cdf) hi=mid; else lo=mid+1;
+            }
+            return lo;
+        }
         int whole=(int)Math.Floor(Math.Min(extra,8));
         double fractional=Math.Min(extra,8)-whole;
         int result=original;
@@ -30,3 +45,4 @@ internal static class LuckEngine
         return result;
     }
 }
+

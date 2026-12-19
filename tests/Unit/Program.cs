@@ -318,14 +318,14 @@ Test("Cierre: puntos persistentes, duplicados, límite, fracciones y afinidad", 
 {
     var folder=Db();using var store=new ProfileStore(folder);var v=Player();var p=Join(store,v);
     var chosen=Races.Choose(p,"vampiro",true,rules,1000);
-    p=store.Apply(v,chosen with { Next=chosen.Next with { FreePoints=100 } },201).Current;
-    var assignment=AttributeEngine.Assign(p,"resistencia",100,true).Change!;
+    p=store.Apply(v,chosen with { Next=chosen.Next with { FreePoints=100000 } },201).Current;
+    var assignment=AttributeEngine.Assign(p,"resistencia",100000,true).Change!;
     var saved=store.Apply(v,assignment,202);
-    Assert(saved.Result==Commit.Saved&&saved.Current.State.FreePoints==0&&AttributeEngine.Points(saved.Current.State,"resistencia")==100);
+    Assert(saved.Result==Commit.Saved&&saved.Current.State.FreePoints==0&&AttributeEngine.Points(saved.Current.State,"resistencia")==100000);
     Assert(store.Apply(v,assignment,203).Result==Commit.Duplicate);
     Assert(AttributeEngine.Assign(saved.Current with { State=saved.Current.State with { FreePoints=1 } },"resistencia",1,true).Change==null);
     var b=RacialEffects.Protection(saved.Current.State,LunarEvent.None);
-    Assert(b.DefenseFlat==0&&b.Resistance==25&&AttributeEngine.NativeResistance(saved.Current.State));
+    Assert(b.DefenseFlat==0&&b.Resistance==95&&AttributeEngine.NativeResistance(saved.Current.State));
     var state=saved.Current.State with { Attributes=saved.Current.State.Attributes.SetItem(AttributeEngine.Key("suerte"),1) };
     int sum=0;
     for(int i=0;i<100;i++) { state=AttributeEngine.RewardFraction(state,"suerte","or_xp_frac",5,out int extra);sum+=extra; }
@@ -629,7 +629,7 @@ Test("Modo activo inicial, observe anterior conservado, cambio duradero sin alte
     Throws<InvalidDataException>(()=>ConfigFile.SetMode(folder,"active"));
     Assert(File.ReadAllText(path)=="{");
 });
-Test("Configuración incrustada", () => Assert(rules.Mode=="active" && rules.Stages.Length==2 && !rules.Drain.Pvp));
+Test("Configuración incrustada", () => Assert(rules.Mode=="active" && rules.Stages.Length==2 && rules.Drain.Pvp));
 void Reject(string name, Action<JsonNode> edit)
 {
     Test(name, () =>
@@ -648,7 +648,7 @@ Reject("Etapa nula", n=>n["stages"]![1]=null);
 Reject("Umbrales de XP repetidos", n=>n["stages"]![1]!["xp"]=0);
 Reject("ID de etapa repetido", n=>n["stages"]![1]!["id"]="inicial");
 Reject("Tasa fuera del límite", n=>n["frenzy"]!["bonusBps"]=int.MaxValue);
-Reject("PvP deshabilitado", n=>n["drain"]!["pvp"]=true);
+Test("Configuración antigua PvP false compatible", () => { var n=JsonNode.Parse(json)!; n["drain"]!["pvp"]=false; Assert(!Rules.Parse(n.ToJsonString()).Drain.Pvp); });
 Reject("Coste mayor que la reserva", n=>n["frenzy"]!["cost"]=101);
 Reject("Intervalo de regeneración nulo", n=>n["night"]!["periodSeconds"]=0);
 Reject("Sección nula", n=>n["drain"]=null);
@@ -1572,7 +1572,7 @@ Test("Los Gemelos solo culminan una vez y no al desaparecer el otro", () =>
     t.Observe(21,22);Assert(!t.Kill(21));t.Observe(0,0);Assert(!t.Kill(22));
     t.Observe(31,32);Assert(!t.Kill(32));t.Observe(31,32);Assert(t.Kill(31));
 });
-Test("Experiencia: 100 niveles, ascensos múltiples, sin devaluar perfiles, saturación", () =>
+Test("Experiencia: 10000 niveles, ascensos múltiples, sin devaluar perfiles, saturación", () =>
 {
     using var store=new ProfileStore(Db());var p=Join(store,Player());
     var state=Races.Choose(p,"vampiro",true,rules,1000).Next;
@@ -1580,10 +1580,10 @@ Test("Experiencia: 100 niveles, ascensos múltiples, sin devaluar perfiles, satu
     Assert(next.Xp==3495&&next.Level==4&&next.FreePoints==3&&next.Stage=="joven");
     var old=ExperienceEngine.AddXp(state with { Xp=1234,Level=20,FreePoints=6 },rules,5,EnemyClass.Common);
     Assert(old.Level==20&&old.FreePoints==6);
-    var cap=ExperienceEngine.AddXp(state with { Xp=98500,Level=99,FreePoints=5 },rules,2500,EnemyClass.MoonLord);
-    Assert(cap.Level==100&&cap.FreePoints==6&&ExperienceEngine.Remaining(cap)==0);
+    var cap=ExperienceEngine.AddXp(state with { Xp=9998500,Level=9999,FreePoints=5 },rules,2500,EnemyClass.MoonLord);
+    Assert(cap.Level==10000&&cap.FreePoints==6&&ExperienceEngine.Remaining(cap)==0);
     var saturated=ExperienceEngine.AddXp(cap with { Xp=long.MaxValue-1 },rules,2500,EnemyClass.MoonLord);
-    Assert(saturated.Xp==long.MaxValue&&saturated.FreePoints==6&&saturated.Level==100);
+    Assert(saturated.Xp==long.MaxValue&&saturated.FreePoints==6&&saturated.Level==10000);
     Assert(ExperienceEngine.Level(99000)==100&&ExperienceEngine.Threshold(65)==64000);
     Assert(EvolutionEngine.Ranks.Length==10&&EvolutionEngine.Rank(1)=="Despertar"&&EvolutionEngine.Rank(5)=="Novato"&&EvolutionEngine.Rank(100)=="Divino");
 });
@@ -1674,6 +1674,36 @@ Test("Vampiro: absorción confirmada persistente e idempotencia", () =>
     Assert(store.Checkpoint(v,new(0,0,202),true).State.Evolution.AbsorbedHp==7);
     Assert(EvolutionEngine.CreditVampireDrain(p with { State=p.State with { Race="humano" } },7)==null);
 });
+Test("Soberanía Carmesí: nivel 100, sangre, día, noche y otras razas", () =>
+{
+    using var store=new ProfileStore(Db()); var p=Join(store,Player());
+    var state=Races.Choose(p,"vampiro",true,rules,1000).Next with { Blood=100,Level=99 };
+    Assert(!RacialPassives.BloodGod(state)&&RacialPassives.Rate(state,rules,50,100,true,false)<10000);
+    var god=state with { Level=100 };
+    Assert(RacialPassives.BloodGod(god)&&RacialPassives.BloodGod(god with { Level=10000 }));
+    Assert(RacialPassives.Rate(god,rules,50,100,true,false)==10000);
+    Assert(RacialPassives.Rate(god with { Blood=0 },rules,50,100,false,false)==0);
+    Assert(RacialPassives.RecoveryExact(god,rules,true,false,false)==(10d,1));
+    Assert(RacialPassives.HealingCap(god,rules)==1000);
+    Assert(RacialEffects.Damage(god,100,false,50,100,LunarEvent.None)==200);
+    Assert(RacialEffects.Protection(god,LunarEvent.None).Resistance==50);
+    Assert(!RacialPassives.BloodGod(god with { Race="humano" }));
+});
+Test("Nivel 10000 y 100000 por cada atributo se guardan con todos los puntos", () =>
+{
+    var folder=Db(); using var store=new ProfileStore(folder); var visit=Player(); var p=Join(store,visit);
+    var first=Races.Choose(p,"slime",true,rules,9999);
+    p=store.Apply(visit,first with { Next=first.Next with { Level=10000,Xp=9999000,FreePoints=1000000 } },200).Current;
+    foreach(var id in AttributeEngine.All)
+        p=store.Apply(visit,AttributeEngine.Assign(p,id,100000,true).Change!,201).Current;
+    Assert(p.State.Level==10000&&p.State.FreePoints==0&&AttributeEngine.DisplayTotal(p.State)==1000000);
+    Assert(AttributeEngine.Assign(p with { State=p.State with { FreePoints=1 } },"suerte",1,true).Change==null);
+    Assert(LuckEngine.Terms(p.State,0).Extra>7000);
+    Assert(LuckEngine.Improve(99,100,7500,_=>throw new Exception(),()=>.5)==0);
+    Assert(AttributeEngine.CooldownFactor(p.State)==0);
+    Assert(ExperienceEngine.Threshold(10000)==9999000);
+});
 Directory.Delete(root,true);
 Console.WriteLine($"Resultado | {total-failed}/{total} correctas | {failed} fallos");
 return failed == 0 ? 0 : 1;
+

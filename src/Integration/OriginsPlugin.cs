@@ -171,7 +171,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private long _damageBoosted,_damageSynced,_damageTexts;
     private static bool Underworld(Player player)=>RacialEffects.InUnderworld(player.Center.Y,Main.UnderworldLayer,Main.maxTilesY);
     private static bool CanDamage(TSPlayer p)=>p is { IsLoggedIn:true,RealPlayer:true,Active:true,Account:not null } &&
-        Living(p)&&Main.ServerSideCharacter&&!p.TPlayer.hostile&&!p.IgnoreSSCPackets&&!p.IsBeingDisabled()&&p.HasPermission("origins.skill");
+        Living(p)&&Main.ServerSideCharacter&&!p.IgnoreSSCPackets&&!p.IsBeingDisabled()&&p.HasPermission("origins.skill");
     private sealed class StrikeScope(NPC npc) { public readonly NPC Npc=npc; public bool Killed; }
     private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _completed=new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int,Session> _tokens=new();
@@ -190,8 +190,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
         public readonly AbilityLife Abilities=new();
         public long SeenReport;
     }
-    private readonly record struct HurtEvidence(long Epoch,int Before,int Max,int RawLimit,long Serial,long At,bool NativeEndurance);
-    private readonly record struct ProtectionLoss(int Slot,long Epoch,int Hp,int Max,int Loss,long Serial,long At,bool NativeEndurance);
+    private readonly record struct HurtEvidence(long Epoch,int Before,int Max,int RawLimit,long Serial,long At,bool NativeEndurance,Session? Attacker=null,long AttackerEpoch=0,int AttackerSlot=-1);
+    private readonly record struct ProtectionLoss(int Slot,long Epoch,int Hp,int Max,int Loss,long Serial,long At,bool NativeEndurance,Session? Attacker=null,long AttackerEpoch=0,int AttackerSlot=-1);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,HurtEvidence> _hurtEvidence=new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,ProtectionLoss> _protectionLosses=new();
     private long _protectedHp;
@@ -457,7 +457,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         Count(Signal.Strike);
         _strikePacket=null;
         if(args.Handled||args.Player is not { IsLoggedIn:true,RealPlayer:true,Active:true,Account:not null } p||
-            args.ID<0||args.ID>=Main.npc.Length||args.Damage<=0||args.Damage>5000||
+            args.ID>=Main.npc.Length||args.Damage<=0||args.Damage>5000||
             !float.IsFinite(args.Knockback)) return;
         var npc=Main.npc[args.ID];
         if(npc==null||!npc.active) return;
@@ -552,7 +552,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
            actor==null || actor.whoAmI<0 || actor.whoAmI>=Host.Players.Length ||
            Host.Players[actor.whoAmI] is not { IsLoggedIn:true, RealPlayer:true, Active:true } player ||
            player.Account==null || !ReferenceEquals(actor,player.TPlayer) || !Living(player) ||
-           !Main.ServerSideCharacter || actor.hostile || !npc.active || npc.life<=0 || npc.friendly || npc.townNPC ||
+           !Main.ServerSideCharacter || !npc.active || npc.life<=0 || npc.friendly || npc.townNPC ||
            npc.dontTakeDamage || npc.SpawnedFromStatue || npc.realLife>=0 || npc.lifeMax<5 ||
            args.Damage<=0 || args.Damage>5000 || _strike!=null) return;
         double dx=actor.position.X-npc.position.X,dy=actor.position.Y-npc.position.Y;
@@ -692,7 +692,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
 
     // Native protection is attempted BEFORE future hits. The ward never
     // writes HP, sends heal packets, blocks death, or changes equipment.
-    private static bool CanNecrotic(TSPlayer p)=>CanInfernal(p)&&!p.TPlayer.hostile&&
+    private static bool CanNecrotic(TSPlayer p)=>CanInfernal(p)&&
         p.TPlayer.statLife>0&&p.TPlayer.statLife<=p.TPlayer.statLifeMax&&p.TPlayer.statLifeMax<=short.MaxValue;
 
     private bool TryNativeNecrotic(TSPlayer p,NecroticFallback fallback)
@@ -820,8 +820,9 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(Host.Players[pair.Key] is not { } p||!CanHeal(p)||
                 core.Profiles?.Inspect(pair.Key,Identity(p)) is not { Error:false,Saved:{ } profile } view||
                 view.Session!=pair.Value||!Races.Known(profile.State.Race)) continue;
+            if(RacialPassives.BloodGod(profile.State)) RefreshNativeProtection(p,BuffID.Wrath);
             if(AttributeEngine.Speed(profile.State)>=25) RefreshNativeProtection(p,BuffID.Swiftness);
-            if(AttributeEngine.NativeResistance(profile.State)&&
+            if((AttributeEngine.NativeResistance(profile.State)||RacialPassives.BloodGod(profile.State))&&
                 _lifeEpoch.TryGetValue(pair.Value,out long epoch)&&HealthFor(pair.Value,epoch) is { } life&&
                 (HasNativeEndurance(p.TPlayer)||p.TPlayer.buffType.Contains(0)))
             {
@@ -861,15 +862,31 @@ public sealed class OriginsPlugin : TerrariaPlugin
     // an identifiable nearby hostile entity, and then a post-hit HP loss.
     private void ReportedHurt(object? sender,GetDataHandlers.PlayerDamageEventArgs args)
     {
-        var p=args.Player;
-        if(p==null||!_tokens.TryGetValue(p.Index,out var token)) return;
+        var senderPlayer=args.Player;
+        if(senderPlayer==null||args.ID>=Host.Players.Length||
+            Host.Players[args.ID] is not { } p||!_tokens.TryGetValue(p.Index,out var token)) return;
+        Session? attackerToken=null; long attackerEpoch=0; int attackerSlot=-1;
+        if(args.PVP)
+        {
+            int source=args.PlayerDeathReason?._sourcePlayerIndex??-1;
+            if(source<0||source>=Host.Players.Length||source==p.Index||
+                Host.Players[source] is not { } attacker||!CanDamage(attacker)||!CanDamage(p)||
+                !attacker.TPlayer.hostile||!p.TPlayer.hostile||
+                (attacker.TPlayer.team!=0&&attacker.TPlayer.team==p.TPlayer.team)||
+                (senderPlayer.Index!=source&&senderPlayer.Index!=p.Index)||
+                !_tokens.TryGetValue(source,out var at)||!_lifeEpoch.TryGetValue(at,out attackerEpoch)||
+                attacker.Account?.ID!=at.AccountId||
+                Microsoft.Xna.Framework.Vector2.DistanceSquared(attacker.TPlayer.Center,p.TPlayer.Center)>1600d*1600d) return;
+            attackerToken=at; attackerSlot=source;
+        }
+        else if(senderPlayer.Index!=p.Index) return;
         // A distinct damage message invalidates any unsent earlier compensation.
         _hurtEvidence.TryRemove(token,out _);
         _protectionLosses.TryRemove(token,out _);
-        if(args.Handled||args.ID!=p.Index||args.PVP||args.Damage<=0||args.Damage>5000||
+        if(args.Handled||args.Damage<=0||args.Damage>5000||
             _core?.Config?.Mode!="active"||!_worldReady||
             p.Account?.ID!=token.AccountId||!_lifeEpoch.TryGetValue(token,out long epoch)||
-            !HostileDamageSource(p.TPlayer,args.PlayerDeathReason,args.Damage)) return;
+            (!args.PVP&&!HostileDamageSource(p.TPlayer,args.PlayerDeathReason,args.Damage))) return;
         long now=Environment.TickCount64;
         NecroticDamageSignal(p,token,epoch,now);
         // Ordinary resistance remains unchanged; the necrotic ward does not
@@ -879,7 +896,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         bool endurance=HasNativeEndurance(p.TPlayer)||
             (_health.TryGetValue(token,out var life)&&life.Epoch==epoch&&
                 now<System.Threading.Volatile.Read(ref life.NativeEnduranceUntil));
-        _hurtEvidence[token]=new(epoch,pre.Hp,pre.Max,args.Damage*(args.Critical?2:1),pre.Serial,now,endurance);
+        _hurtEvidence[token]=new(epoch,pre.Hp,pre.Max,args.Damage*(args.Critical?2:1),pre.Serial,now,endurance,attackerToken,attackerEpoch,attackerSlot);
     }
 
     private static bool HostileDamageSource(Player player,Terraria.DataStructures.PlayerDeathReason reason,int damage)
@@ -918,13 +935,16 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var report=new HpReport(epoch,args.Current,args.Max,Environment.TickCount64,Interlocked.Increment(ref _reportSequence));
         _hpReports[token]=report;
         if(_hurtEvidence.TryRemove(token,out var hit)&&hit.Epoch==epoch&&report.Serial>hit.Serial&&
-            _core?.Config?.Mode=="active"&&!p.TPlayer.hostile&&
+            _core?.Config?.Mode=="active"&&
             DamageProtection.Matches(hit.At,report.At,hit.Before,hit.Max,p.TPlayer.statLife,report.Hp,report.Max,hit.RawLimit))
-            _protectionLosses[token]=new(p.Index,epoch,report.Hp,report.Max,hit.Before-report.Hp,report.Serial,report.At,hit.NativeEndurance);
+        {
+            int loss=hit.Before-report.Hp;
+            _protectionLosses[token]=new(p.Index,epoch,report.Hp,report.Max,loss,report.Serial,report.At,hit.NativeEndurance,hit.Attacker,hit.AttackerEpoch,hit.AttackerSlot);
+        }
     }
 
     private static bool CanHeal(TSPlayer p) => p is { IsLoggedIn:true,RealPlayer:true,Active:true } &&
-        p.Account!=null&&Living(p)&&Main.ServerSideCharacter&&!p.TPlayer.hostile&&
+        p.Account!=null&&Living(p)&&Main.ServerSideCharacter&&
         !p.IgnoreSSCPackets&&!p.IsBeingDisabled()&&p.HasPermission("origins.skill")&&
         (DateTime.UtcNow-p.LastThreat).TotalSeconds>=5 &&
         p.TPlayer.statLife>0&&p.TPlayer.statLife<=p.TPlayer.statLifeMax&&p.TPlayer.statLifeMax<=short.MaxValue;
@@ -1053,12 +1073,21 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 p.TPlayer.statLife!=loss.Hp||p.TPlayer.statLifeMax!=loss.Max||
                 !_hpReports.TryGetValue(token,out var report)||report.Serial!=loss.Serial||
                 core.Profiles?.Inspect(loss.Slot,Identity(p)) is not { Error:false,Saved:{ } profile } view||
-                view.Session!=token||!Races.Known(profile.State.Race)||HealthFor(token,loss.Epoch) is not { } life||
-                life.Sync.Pending!=null||life.Sync.Blocked) continue;
+                view.Session!=token||!Races.Known(profile.State.Race)||HealthFor(token,loss.Epoch) is not { } life) continue;
+            if(loss.Attacker is { } attacker&&_tokens.GetValueOrDefault(loss.AttackerSlot)==attacker&&
+                _lifeEpoch.GetValueOrDefault(attacker,-1)==loss.AttackerEpoch&&
+                Host.Players[loss.AttackerSlot] is { } source&&CanDamage(source)&&source.TPlayer.hostile&&p.TPlayer.hostile&&
+                (source.TPlayer.team==0||source.TPlayer.team!=p.TPlayer.team))
+            {
+                if(Interlocked.Increment(ref _healQueued)<=512)
+                    _healHits.Enqueue(new(loss.AttackerSlot,attacker,loss.AttackerEpoch,loss.Loss,false,false,now));
+                else Interlocked.Decrement(ref _healQueued);
+            }
+            if(life.Sync.Pending!=null||life.Sync.Blocked) continue;
             var bonus=RacialEffects.Protection(profile.State,lunar);
             int amount=DamageProtection.Compensation(loss.Loss,p.TPlayer.statDefense,
                 Main.masterMode ? 1 : Main.expertMode ? .75 : .5,bonus,ref life.ProtectionFraction,
-                nativeEndurance:loss.NativeEndurance&&AttributeEngine.NativeResistance(profile.State));
+                nativeEndurance:loss.NativeEndurance&&(AttributeEngine.NativeResistance(profile.State)||RacialPassives.BloodGod(profile.State)));
             SendHeal(p,life,life.Sync.Protect(Interlocked.Increment(ref _healthSequence),
                 loss.Loss,amount,loss.Hp,loss.Max,now),protection:true);
         }
@@ -1086,7 +1115,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,RacialPassives.HitHealingCap(profile.State,rules,hp,max),now);
             if(request==null&&fixedExact>0)
             {
-                int fixedHp=GeneticsEngine.Accumulate(ref life.KillFraction,fixedExact);
+                int fixedHp=GeneticsEngine.Accumulate(ref life.KillFraction,Math.Min(fixedExact,max));
                 if(fixedHp>0) request=sync.Fixed(Interlocked.Increment(ref _healthSequence),fixedHp,hp,max,RacialPassives.HealingCap(profile.State,rules),now);
             }
             SendHeal(p,life,request);
@@ -1115,7 +1144,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(terms.Hp<=0 && RacialSkills.Resource(profile.State)<=0) sync.Pause();
             if((terms.Hp<=0 || !sync.Capped(now,cap)) && sync.PulseMs(now,RacialPassives.RecoveryIntervalMs(profile.State,terms.Seconds),terms.Hp>0))
             {
-                int amount=GeneticsEngine.Accumulate(ref life.RecoveryFraction,terms.Hp);
+                double pulse=RacialPassives.BloodGod(profile.State)?Math.Max(terms.Hp,p.TPlayer.statLifeMax*.1):terms.Hp;
+                int amount=GeneticsEngine.Accumulate(ref life.RecoveryFraction,Math.Min(pulse,p.TPlayer.statLifeMax));
                 if(amount>0) SendHeal(p,life,sync.Fixed(Interlocked.Increment(ref _healthSequence),amount,
                     p.TPlayer.statLife,p.TPlayer.statLifeMax,RacialPassives.HealingCap(profile.State,rules),now));
             }
@@ -1214,7 +1244,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private void SkillCommand(CommandArgs args) => SkillStatus(args,"habilidad",false);
 
     private static bool SkillAllowed(TSPlayer p) => Living(p) && p.HasPermission("origins.skill") &&
-        Main.ServerSideCharacter && !p.TPlayer.hostile;
+        Main.ServerSideCharacter;
 
     private void SkillStatus(CommandArgs args,string command,bool vampireOnly)
     {
@@ -1246,14 +1276,14 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 BloodStatus(p,view.Value,rules);
                 string drainStatus=rules.Mode!="active"?"modo observe":
                     !Main.ServerSideCharacter?"SSC inactivo":!p.HasPermission("origins.skill")?"falta origins.skill":
-                    !Living(p)?"sin vida":p.TPlayer.hostile?"PvP activo":profile.State.Blood<=0?"sin sangre":
+                    !Living(p)?"sin vida":profile.State.Blood<=0?"sin sangre":
                     view.Value.BloodDue?"guardado pendiente":p.IgnoreSSCPackets?"sincronizando SSC":p.IsBeingDisabled()?"personaje deshabilitado":
                     (DateTime.UtcNow-p.LastThreat).TotalSeconds<5?"pausa de TShock (5 s)":!CanHeal(p)?"revisar HP y máximo":
                     StrikeExtra==null?"adaptador de golpes desconectado":
                     life.Sync.Blocked?"esperando nueva lectura de HP":
                     life.Sync.Pending!=null?"esperando confirmación":p.TPlayer.statLife>=p.TPlayer.statLifeMax?"vida completa":
                     life.Sync.Capped(monotonic,RacialPassives.HealingCap(profile.State,rules))?"límite de HP por segundo":
-                    "listo para golpes PvE válidos";
+                    "listo para golpes válidos";
                 p.SendInfoMessage("Drenaje | "+drainStatus);
                 p.SendInfoMessage($"Último envío de drenaje | espera en servidor {life.Sync.LastDelayMs} ms | fracción {life.Sync.Carry/10000d:F3} HP | por enviar {life.Sync.WaitingHp} HP");
                 var recovery=RacialPassives.RecoveryExact(profile.State,rules,Main.dayTime,p.TPlayer.ZoneJungle,life.Sync.Active(monotonic),CurrentLunarEvent());
@@ -1269,6 +1299,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             foreach(var item in AbilityCatalog.ForRace(race.Id))
                 DescribeSkill(p,profile.State,item,rules,now,status,monotonic);
             if(race.Id=="no_muerto") ShowNecrotic(p,token);
+            if(race.Id=="vampiro") p.SendInfoMessage($"dios_sangre: Soberanía Carmesí | pasiva nivel 100 | {(RacialPassives.BloodGod(profile.State)?"desbloqueada":"bloqueada")} | Ira nativa, daño PvE x2, resistencia +50 pp, absorción 100%, regeneración mínima 10% HP/s día y noche con sangre.");
             return;
         }
         string code=command=="frenesi"|| (action=="usar"&&args.Parameters.Count==1)
@@ -1286,7 +1317,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         { DescribeSkill(p,profile.State,spec,rules,now,status,monotonic); return; }
         if(view.Value.BloodDue) { p.SendErrorMessage("Guardando consumo de sangre. Intenta nuevamente."); return; }
         if(!SkillAllowed(p))
-        { p.SendErrorMessage("Habilidad requiere origins.skill, SSC, vida y PvP desactivado."); return; }
+        { p.SendErrorMessage("Habilidad requiere origins.skill, SSC, vida."); return; }
         if((DateTime.UtcNow-p.LastThreat).TotalSeconds<5)
         { p.SendErrorMessage("TShock bloquea temporalmente habilidades."); return; }
         if(action is "aprender" or "mejorar")
@@ -1351,13 +1382,13 @@ public sealed class OriginsPlugin : TerrariaPlugin
         return view;
     }
 
-    private static bool CanProgress(TSPlayer p)=>Living(p)&&Main.ServerSideCharacter&&!p.TPlayer.hostile;
+    private static bool CanProgress(TSPlayer p)=>Living(p)&&Main.ServerSideCharacter;
 
     private static void ShowXp(TSPlayer p,Progress state)
     {
         var e=state.Evolution;
         string next=state.Level>=ExperienceEngine.MaxLevel?"nivel máximo":$"faltan {ExperienceEngine.Remaining(state)} XP";
-        p.SendInfoMessage($"Nivel {state.Level}/100 | XP {state.Xp} | {next} | rango {EvolutionEngine.Rank(state.Level)}");
+        p.SendInfoMessage($"Nivel {state.Level}/{ExperienceEngine.MaxLevel} | XP {state.Xp} | {next} | rango {EvolutionEngine.Rank(state.Level)}");
         p.SendInfoMessage($"Evolución {EvolutionEngine.RacialHierarchy(state)??EvolutionEngine.Name(state)} | bajas {e.Kills} | élites {e.Elites} | jefes {e.Bosses} | minijefes {e.Minibosses}");
     }
 
@@ -1381,7 +1412,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         {
             bool enabled=_core?.Config?.Mode=="active"&&CanDamage(p)&&StrikeExtra!=null;
             bool infernal=RacialEffects.InfernalMultiplier(state,Underworld(p.TPlayer))>1;
-            p.SendInfoMessage($"Daño ORIGINS | {(enabled?"activo":"pausado")} | Fuerza {AttributeEngine.Points(state,"fuerza")}/100 | +{AttributeEngine.DamagePercent(state,false):F3}%");
+            p.SendInfoMessage($"Daño ORIGINS | {(enabled?"activo":"pausado")} | Fuerza {AttributeEngine.Points(state,"fuerza")}/{AttributeEngine.MaxPoints} | +{AttributeEngine.DamagePercent(state,false):F3}%");
             if(state.Race=="demonio") p.SendInfoMessage($"Dominio infernal | {(enabled&&infernal?"activo x1.25":"inactivo")}.");
             if(_damageReports.TryGetValue(view.Value.Session,out var hit)&&_lifeEpoch.GetValueOrDefault(view.Value.Session,-1)==hit.Epoch)
                 p.SendInfoMessage($"Último golpe | base {hit.Raw} | enviado {hit.Scaled} | HP efectivo {hit.Applied} | crítico {(hit.Critical?"sí":"no")} | dominio {(hit.Infernal?"sí":"no")}");
@@ -1392,7 +1423,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         {
             p.SendInfoMessage($"Atributos | libres {state.FreePoints} | afinidad {AttributeEngine.Affinity(state.Race)}");
             foreach(var stat in AttributeEngine.All)
-                p.SendInfoMessage($"{stat}: {AttributeEngine.Points(state,stat)}/100 | efectivos {AttributeEngine.Effective(state,stat):F3}");
+                p.SendInfoMessage($"{stat}: {AttributeEngine.Points(state,stat)}/{AttributeEngine.MaxPoints} | efectivos {AttributeEngine.Effective(state,stat):F3}");
             var luck=LuckEngine.Terms(state,p.TPlayer.luck);
             p.SendInfoMessage($"Suerte ORIGINS +{LuckEngine.Bonus(state):F2} | nativa efectiva {luck.Native:F2} | oportunidades extra {luck.Extra:F2} | XP +{AttributeEngine.Effective(state,"suerte")*.5:F2}%");
             p.SendInfoMessage($"Vitalidad | curación x{AttributeEngine.HealingFactor(state):F3} | frecuencia x{AttributeEngine.RecoveryFrequency(state):F2} | pulso base +{AttributeEngine.VitalPulse(state):F2} HP/5s");
@@ -1400,7 +1431,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             p.SendInfoMessage($"Daño +{AttributeEngine.DamagePercent(state,false):F3}% | crítico +{AttributeEngine.DamagePercent(state,true):F3}% | absorción +{AttributeEngine.DrainBps(state)/100:F3} pp");
             p.SendInfoMessage($"Defensa racial +{protection.DefenseFlat:F3} | reducción {protection.Resistance:F3}% | velocidad +{AttributeEngine.Speed(state):F3}%");
             p.SendInfoMessage($"Resistencia (atributo) {AttributeEngine.Resistance(state):F3}% | efecto nativo 10% {(AttributeEngine.NativeResistance(state)?"desbloqueado":"a partir del 10%")}.");
-            p.SendInfoMessage("Protección PvE: Endurance nativo al umbral; compensa solo la reducción restante de daño no letal validado. Sin alterar escudo vanilla.");
+            p.SendInfoMessage("Protección: Endurance nativo al umbral; compensa solo la reducción restante de daño no letal validado. Sin alterar escudo vanilla.");
             if(_health.TryGetValue(view.Value.Session,out var health))
                 p.SendInfoMessage($"HP protegidos confirmados esta vida: {health.ProtectedHp}");
             if(state.Race=="demonio") p.SendInfoMessage($"Dominio infernal | {(_core?.Config?.Mode=="active"&&CanDamage(p)&&Underworld(p.TPlayer)?"activo x1.25":"inactivo")} | +25% solo en Inframundo.");
@@ -1410,7 +1441,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(parameters.Count!=3||parameters[0]!="asignar"||!int.TryParse(parameters[2],out int amount))
         { p.SendErrorMessage("Uso: /atributos lista, /atributos dano o /atributos asignar <atributo> <cantidad>.");return; }
         if(!CanProgress(p)||!p.HasPermission("origins.skill")||view.Value.BloodDue)
-        { p.SendErrorMessage("Asignación requiere vida, SSC, origins.skill, PvP desactivado y perfil al día.");return; }
+        { p.SendErrorMessage("Asignación requiere vida, SSC, origins.skill y perfil al día.");return; }
         string id=Races.Normalize(parameters[1]);
         var (change,reason)=AttributeEngine.Assign(profile,id,amount,Living(p));
         if(change==null) { p.SendErrorMessage(reason);return; }
@@ -1434,7 +1465,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             return;
         }
         if(!CanProgress(p)||!p.HasPermission("origins.skill")||view.Value.BloodDue)
-        { p.SendErrorMessage("Requiere vida, SSC, origins.skill, PvP desactivado y perfil al día.");return; }
+        { p.SendErrorMessage("Requiere vida, SSC, origins.skill y perfil al día.");return; }
         bool primordial=parameters.Count==2&&parameters[0]=="primordial"&&parameters[1]=="confirmar";
         bool choose=parameters.Count==2&&parameters[0]=="confirmar";
         if(!primordial&&!choose) { p.SendErrorMessage("Consulta /especializacion lista.");return; }
@@ -1480,7 +1511,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(action=="cancelar"&&args.Parameters.Count==1)
         { _evolutions.Cancel(token);p.SendInfoMessage("Evolución cancelada.");return; }
         if(!CanProgress(p)||view.Value.BloodDue)
-        { p.SendErrorMessage("Evolución requiere vida, SSC, PvP desactivado y perfil al día.");return; }
+        { p.SendErrorMessage("Evolución requiere vida, SSC y perfil al día.");return; }
         if(action=="elegir"&&args.Parameters.Count==2)
         {
             if(!EvolutionEngine.All.TryGetValue(Races.Normalize(args.Parameters[1]),out var branch)||!_evolutions.Select(token,profile,branch,now))
@@ -1724,7 +1755,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.18-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.19-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
@@ -1806,3 +1837,4 @@ public sealed class OriginsPlugin : TerrariaPlugin
         base.Dispose(disposing);
     }
 }
+

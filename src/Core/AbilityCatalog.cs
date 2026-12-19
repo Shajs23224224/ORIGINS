@@ -74,7 +74,7 @@ internal static class AbilityCatalog
 
     private static (int Cost,int Duration,int Cooldown) AdjustedTerms(Progress p,int cost,int duration,int cooldown)
     {
-        int seconds=(int)Math.Round(GeneticsEngine.Advantage(duration,(GeneticQuality)p.Evolution.GeneticQuality)*AttributeEngine.DurationFactor(p),MidpointRounding.AwayFromZero);
+        int seconds=(int)Math.Clamp(Math.Round(GeneticsEngine.Advantage(duration,(GeneticQuality)p.Evolution.GeneticQuality)*AttributeEngine.DurationFactor(p),MidpointRounding.AwayFromZero),0,86400);
         int ready=(int)Math.Ceiling(cooldown*AttributeEngine.CooldownFactor(p));
         if(AttributeEngine.Points(p,"dominio")>0||AttributeEngine.Points(p,"inteligencia")>0) ready=Math.Max(ready,seconds);
         return (cost,seconds,ready);
@@ -164,3 +164,4 @@ internal sealed class AbilityLife
     public void Abandon(string id) { lock(gate) if(pending==id) pending=null; }
     public void Cancel() { lock(gate) { cancelled=true;pending=null;active=null;until=0; } }
 }
+

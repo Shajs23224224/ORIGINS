@@ -13,7 +13,7 @@ internal readonly record struct KillReward(EnemyClass Class,int Xp)
 // Evidence is captured by the adapter on the game thread. No NPC is passed to SQLite.
 internal static class ExperienceEngine
 {
-    public const int MaxLevel=100;
+    public const int MaxLevel=10_000;
     public const int XpPerLevel=1000;
     public static long Threshold(int level)=>1000L*(Math.Clamp(level,1,MaxLevel)-1);
     public static int Level(long xp)=>(int)Math.Min(MaxLevel,1+Math.Max(0,xp)/XpPerLevel);
@@ -226,3 +226,4 @@ internal sealed class EvolutionChoices
     public void Cancel(Session token) { lock(gate) pending.Remove(token); }
     public void Clear() { lock(gate) pending.Clear(); }
 }
+

@@ -539,18 +539,40 @@ def smoke(lab,protection_test=False):
                 observed=luck_rolls()
                 check(100<observed<350,"Suerte: observe conserva probabilidades originales")
                 cmd("!originsowner modo active","OWNER modo guardado: active")
+                # Native PvP toggle; activation must no longer reject hostile players.
+                lucky.send(30,struct.pack("<BB",lucky.slot,1))
+                time.sleep(.4)
+                lucky.command("/habilidad usar")
+                lucky.until("Habilidad enviada:")
+                cmd("!originsowner puntos "+name+" 99900","OWNER confirmado: puntos")
+                lucky.command("/atributos asignar suerte 99900")
+                lucky.until("Atributo asignado: suerte")
+                lucky.command("/atributos lista")
+                lucky.until("suerte: 100000/100000")
+                check(luck_rolls()>19900,"Suerte extrema: 100000 puntos, PvP habilitado")
+            with connect("SangreSuprema") as god:
+                name="SangreSuprema"
+                god.command("/raza elegir vampiro")
+                god.until("Usa /raza confirmar")
+                god.command("/raza confirmar")
+                god.until("Raza confirmada: vampiro")
+                cmd("!originsowner xp "+name+" 99000","OWNER confirmado: xp")
+                god.command("/habilidades")
+                god.until("Soberanía Carmesí")
+                god.waitbuff(117)
+                check(True,"Vampiro nivel 100: Ira nativa y pasiva de Soberanía Carmesí")
         return
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.12.18-dev .*active")
+        cmd("estado","ORIGINS 0.12.19-dev .*active")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
-        check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
+        check("SSC activo" in before and "SQLite v9" in before, "SSC activo y esquema 9")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.12.18-dev")
+            one.until("ORIGINS 0.12.19-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -587,7 +609,7 @@ def smoke(lab,protection_test=False):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.12.18-dev")
+                    one.until("ORIGINS 0.12.19-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -606,7 +628,7 @@ def smoke(lab,protection_test=False):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.12.18-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.19-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -634,7 +656,7 @@ def smoke(lab,protection_test=False):
     dbcon=sqlite3.connect(db)
     try:
         check(dbcon.execute("pragma integrity_check").fetchone()==("ok",) and
-              dbcon.execute("pragma user_version").fetchone()==(8,), "integridad final de SQLite v8")
+              dbcon.execute("pragma user_version").fetchone()==(9,), "integridad final de SQLite v9")
         check(dbcon.execute("select count(*),sum(visits) from progress").fetchone()==(4,7),"cuatro cuentas y siete visitas exactas")
         check(dbcon.execute("select xp,determination,level,rank,ready_utc,points from profile join progress using(account_id) join ability using(account_id) join attribute using(account_id) where account_id=?",(first,)).fetchone()==(1234,45,20,3,2100000000,15),"guardado de tiempo conserva progreso y enfriamiento")
         check(dbcon.execute("pragma foreign_key_check").fetchall()==[], "sin filas huérfanas")
@@ -1116,7 +1138,7 @@ def smoke(lab,protection_test=False):
             for mode in ("observe","active"):
                 owner.command("/originsowner modo "+mode)
                 owner.until("OWNER modo guardado: "+mode)
-                cmd("estado","ORIGINS 0.12.18-dev .*"+mode)
+                cmd("estado","ORIGINS 0.12.19-dev .*"+mode)
                 check(json.loads(config.read_text())["mode"]==mode,"modo persistente desde el juego: "+mode)
             owner.command("/origins owner perfil OrigenRaza1")
             owner.until("OWNER perfil | vampiro")
@@ -1183,10 +1205,11 @@ def smoke(lab,protection_test=False):
             vamp.command("/recurso")
             vamp.until("cada 1.563s")
             check(True,"Vitalidad: intervalo preciso visible para el jugador")
-    check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[] and sql("pragma user_version")==[(8,)],
+    check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[] and sql("pragma user_version")==[(9,)],
           "fase 12: integridad v8 tras combate multijugador y evoluciones")
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory(prefix="defense-") as tmp:
         smoke(Path(tmp),True)
     print("RESULTADO | Integración aprobada")
+

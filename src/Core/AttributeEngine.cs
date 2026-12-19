@@ -2,7 +2,7 @@ using Origins.Application;
 namespace Origins.Core;
 internal static class AttributeEngine
 {
-    public const int MaxPoints=100;
+    public const int MaxPoints=100_000;
     public static readonly IReadOnlyList<string> All=Array.AsReadOnly(new[]{"fuerza","vitalidad","resistencia","agilidad","inteligencia","espiritu","destreza","dominio","suerte","adaptabilidad"});
     public static string Affinity(string race)=>race switch
     {
@@ -28,7 +28,7 @@ internal static class AttributeEngine
         if(!alive||!Races.Known(p.Race)||!All.Contains(id)) return (null,"Atributo o estado no válido.");
         if(amount<=0||amount>MaxPoints||amount>p.FreePoints) return (null,"Puntos libres insuficientes o cantidad inválida.");
         int current=Points(p,id);
-        if(amount>MaxPoints-current) return (null,"Máximo 100 puntos por atributo.");
+        if(amount>MaxPoints-current) return (null,$"Máximo {MaxPoints} puntos por atributo.");
         if(!p.Attributes.ContainsKey(Key(id))&&p.Attributes.Count>=128) return (null,"Capacidad de atributos agotada.");
         return (new(Guid.NewGuid(),"attribute_assign",profile.Revision,p with { FreePoints=p.FreePoints-amount,Attributes=p.Attributes.SetItem(Key(id),current+amount) }),"");
     }
@@ -43,15 +43,16 @@ internal static class AttributeEngine
     public static bool NativeResistance(Progress p)=>Resistance(p)>=10;
     public static double Speed(Progress p)=>Effective(p,"agilidad")*.5;
     public static double DurationFactor(Progress p)=>1+Effective(p,"inteligencia")*.01;
-    public static double CooldownFactor(Progress p)=>1-Effective(p,"dominio")*.0025;
+    public static double CooldownFactor(Progress p)=>Math.Max(0,1-Effective(p,"dominio")*.0025);
     // Persistent millionths of XP/resource. No investment preserves previous rewards.
     public static Progress RewardFraction(Progress p,string id,string carryKey,int raw,out int extra)
     {
         extra=0; double percent=Effective(p,id)*.5;
         if(raw<=0||percent<=0||(!p.Attributes.ContainsKey(carryKey)&&p.Attributes.Count>=128)) return p;
         long units=Math.Clamp(p.Attributes.GetValueOrDefault(carryKey),0,999999)+(long)Math.Round(raw*percent*10000,MidpointRounding.AwayFromZero);
-        extra=(int)(units/1000000);
+        extra=(int)Math.Min(int.MaxValue,units/1000000);
         int remainder=(int)(units%1000000);
         return p with { Attributes=remainder==0?p.Attributes.Remove(carryKey):p.Attributes.SetItem(carryKey,remainder) };
     }
 }
+

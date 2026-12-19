@@ -8,6 +8,7 @@ internal static class RacialPassives
 {
     // Innate demon trait, independent of fury, combat and genetic quality.
     // Native Obsidian Skin includes lavaImmune, fireWalk and normal On Fire immunity.
+    public static bool BloodGod(Progress p)=>p.Race=="vampiro"&&p.Level>=100;
     public static int InfernalBuff(Progress p)=>p.Race=="demonio"?Terraria.ID.BuffID.ObsidianSkin:0;
     public const int InfernalDurationTicks=360;
     public const int InfernalRefreshTicks=240;
@@ -41,6 +42,7 @@ internal static class RacialPassives
         rate=(int)Math.Round(GeneticsEngine.Advantage(rate,(GeneticQuality)p.Evolution.GeneticQuality));
         if(p.Race=="vampiro")
         {
+            if(BloodGod(p)) return 10000;
             if(active) rate+=rules.Frenzy.BonusBps;
             var lunarBonus=LunarHeritage.Calculate(p.Evolution.LunarNights,lunar);
             return Math.Clamp((rate+lunarBonus.DrainBps+AttributeEngine.DrainBps(p)+VampirePaths.Bonus(p,hp,max).DrainBps)*lunarBonus.DrainMultiplier,0,10000);
@@ -48,7 +50,7 @@ internal static class RacialPassives
         return Math.Clamp(rate+AttributeEngine.DrainBps(p),0,10000);
     }
     public static int HealingCap(Progress p,Rules rules) => p.Race=="vampiro"
-        ? LunarHeritage.HealingCap(rules.Drain.CapRollingSecond,p.Evolution.LunarNights)
+        ? Math.Max(BloodGod(p)?1000:0,LunarHeritage.HealingCap(rules.Drain.CapRollingSecond,p.Evolution.LunarNights))
         : rules.Drain.CapRollingSecond;
     // Resiliencia puede recuperar una vida máxima por ventana móvil de un segundo.
     // El cupo normal sigue intacto para recuperación periódica, otros atributos y razas.
@@ -78,6 +80,7 @@ internal static class RacialPassives
         double vital=AttributeEngine.VitalPulse(p);
         if(p.Race=="vampiro")
         {
+            if(BloodGod(p)) return (Math.Max(10,10*factor+vital*factor),1);
             var bonusLunar=LunarHeritage.Calculate(p.Evolution.LunarNights,lunar);
             return !day||bonusLunar.IgnoreSun
                 ?((GeneticsEngine.Advantage(rules.Night.Heal,(GeneticQuality)p.Evolution.GeneticQuality)+vital)*bonusLunar.Regeneration*factor,rules.Night.PeriodSeconds)
@@ -102,7 +105,7 @@ internal static class RacialPassives
     public static (int Hp,int Seconds) Recovery(Progress p,Rules rules,bool day,bool forest,bool active,LunarEvent lunar=LunarEvent.None)
     {
         var t=RecoveryExact(p,rules,day,forest,active,lunar);
-        return ((int)Math.Round(t.Hp,MidpointRounding.AwayFromZero),t.Seconds);
+        return ((int)Math.Clamp(Math.Round(t.Hp,MidpointRounding.AwayFromZero),0,int.MaxValue),t.Seconds);
     }
     // Copia de una adaptación nativa de una especie registrada; no copia arbitraria
     // de AI, daño, tamaño o immunidades internas de Terraria.
@@ -153,3 +156,4 @@ internal readonly record struct NecroticFallback(int Stage,long NextAt,bool Atte
     public NecroticFallback Failed(long now)=>
         Stage<3&&(Stage==0||Attempted)?new(Stage+1,Stage==0?now:Math.Max(now,NextAt),false):this;
 }
+
