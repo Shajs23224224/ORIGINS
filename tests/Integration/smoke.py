@@ -202,7 +202,7 @@ def smoke(lab):
         cmd("estado","ORIGINS 0.9.0-dev .*observe")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
-        check("SSC activo" in before and "SQLite v5" in before, "SSC activo y esquema 5")
+        check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
         with connect("OriginsUno") as one:
             one.command("/origins")
             one.until("ORIGINS 0.9.0-dev")
@@ -289,7 +289,7 @@ def smoke(lab):
     dbcon=sqlite3.connect(db)
     try:
         check(dbcon.execute("pragma integrity_check").fetchone()==("ok",) and
-              dbcon.execute("pragma user_version").fetchone()==(5,), "integridad final de SQLite v5")
+              dbcon.execute("pragma user_version").fetchone()==(8,), "integridad final de SQLite v8")
         check(dbcon.execute("select count(*),sum(visits) from progress").fetchone()==(4,7),"cuatro cuentas y siete visitas exactas")
         check(dbcon.execute("select xp,determination,level,rank,ready_utc,points from profile join progress using(account_id) join ability using(account_id) join attribute using(account_id) where account_id=?",(first,)).fetchone()==(1234,45,20,3,2100000000,15),"guardado de tiempo conserva progreso y enfriamiento")
         check(dbcon.execute("pragma foreign_key_check").fetchall()==[], "sin filas huérfanas")
@@ -623,6 +623,14 @@ def smoke(lab):
                     player.until("Misión ya reclamada")
                     check(wait_xp(aid,xp) and sql("select mission_flags from progress where account_id=?",(aid,))==[(1,)],
                           "misión racial persistente y sin doble premio: "+race)
+                    if race=="vampiro":
+                        player.command("/evolucion elegir "+branch)
+                        player.until("Evolución no disponible")
+                        check(sql("select evolution_branch,genetic_quality from progress where account_id=?",(aid,))==[(0,1)],
+                              "jerarquía vampírica independiente y genética neutral persistida")
+                        player.command("/xp")
+                        player.until("Vampiro adulto")
+                        continue
                     player.command("/evolucion elegir "+branch)
                     player.until("Usa /evolucion confirmar")
                     player.command("/evolucion cancelar")
@@ -663,8 +671,8 @@ def smoke(lab):
                 secret.until("Evolución confirmada: slime_primigenio")
                 check(sql("select evolution_branch from progress where account_id=?",(secret_id,))==[(5,)],
                       "rama secreta Slime con hitos cumplidos")
-    check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[],
-          "fase 9: integridad v5, XP y evoluciones de las diez razas")
+    check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[] and sql("pragma user_version")==[(8,)],
+          "fase 9: integridad v8, XP y evoluciones de las diez razas")
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory(prefix="origins-") as tmp:
