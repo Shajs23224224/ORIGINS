@@ -4,6 +4,33 @@ internal enum GeneticQuality { Inferior, Common, Superior, Noble, Ancestral, Pri
 
 internal static class GeneticsEngine
 {
+    public static GeneticQuality Roll(int roll) => roll switch
+    {
+        <0 or >=10000 => throw new ArgumentOutOfRangeException(nameof(roll)),
+        <1000 => GeneticQuality.Inferior,
+        <7000 => GeneticQuality.Common,
+        <8500 => GeneticQuality.Superior,
+        <9400 => GeneticQuality.Noble,
+        <9800 => GeneticQuality.Ancestral,
+        <9980 => GeneticQuality.Primordial,
+        _ => GeneticQuality.Divine
+    };
+    public static string Trait(string race) => race switch
+    {
+        "humano"=>"Superación crítica", "vampiro"=>"Absorción sanguínea",
+        "demonio"=>"Vitalidad infernal", "angel"=>"Gracia regenerativa",
+        "elfo"=>"Simbiosis natural", "no_muerto"=>"Regeneración necrótica",
+        "licantropo"=>"Depredación nocturna", "draconido"=>"Vitalidad dracónica",
+        "enano"=>"Tenacidad regenerativa", "slime"=>"Absorción adaptativa",
+        _=>"Sin rasgo"
+    };
+    public static string Name(GeneticQuality quality) => quality switch
+    {
+        GeneticQuality.Inferior=>"Inferior", GeneticQuality.Common=>"Común",
+        GeneticQuality.Superior=>"Superior", GeneticQuality.Noble=>"Noble",
+        GeneticQuality.Ancestral=>"Ancestral", GeneticQuality.Primordial=>"Primordial",
+        GeneticQuality.Divine=>"Divina", _=>"Desconocida"
+    };
     public static int BasisPoints(GeneticQuality quality) => quality switch
     {
         GeneticQuality.Inferior=>9000,
