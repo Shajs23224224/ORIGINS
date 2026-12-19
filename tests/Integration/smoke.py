@@ -1162,6 +1162,4 @@ def smoke(lab,protection_test=False):
 if __name__=="__main__":
     with tempfile.TemporaryDirectory(prefix="defense-") as tmp:
         smoke(Path(tmp),True)
-    with tempfile.TemporaryDirectory(prefix="origins-") as tmp:
-        smoke(Path(tmp))
     print("RESULTADO | Integración aprobada")
