@@ -47,6 +47,14 @@ internal static class GeneticsEngine
         if(!double.IsFinite(racialAdvantage)) throw new ArgumentOutOfRangeException(nameof(racialAdvantage));
         return racialAdvantage<=0?racialAdvantage:racialAdvantage*BasisPoints(quality)/10000d;
     }
+    public static int Accumulate(ref double fraction,double amount)
+    {
+        if(!double.IsFinite(amount)||amount<0||amount>int.MaxValue-1) throw new ArgumentOutOfRangeException(nameof(amount));
+        double total=fraction+amount;
+        int whole=(int)Math.Floor(total+1e-9);
+        fraction=Math.Max(0,total-whole);
+        return whole;
+    }
     public static double Attribute(double baseline,double permanent,double temporary,double penalty,
         double racialAdvantage,GeneticQuality quality)
         => baseline+permanent+temporary+penalty+Advantage(racialAdvantage,quality);
