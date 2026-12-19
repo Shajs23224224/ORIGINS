@@ -97,6 +97,25 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 Console.WriteLine($"CALENDAR {request.Mode}");
                 return;
             }
+            if(request.Mode=="luck-rolls")
+            {
+                var actor=last.TPlayer;
+                float old=actor.luck;
+                int hits=0, invalid=0;
+                try
+                {
+                    actor.luck=0;
+                    for(int i=0;i<20000;i++)
+                    {
+                        int result=actor.RollLuck(100);
+                        if(result==0) hits++;
+                        if(result<0||result>=100||actor.luck!=0) invalid++;
+                    }
+                }
+                finally { actor.luck=old; }
+                Console.WriteLine($"LUCK_ROLLS {hits} INVALID {invalid}");
+                return;
+            }
             if(request.Mode=="dodge-api")
             {
                 foreach(var name in new[]{"ShadowDodge","NinjaDodge","BrainOfConfusionDodge"})

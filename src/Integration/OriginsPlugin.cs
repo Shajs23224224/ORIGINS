@@ -277,6 +277,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                            () => ServerApi.Hooks.GameUpdate.Deregister(this, Update));
                 hooks.Bind(() => ServerApi.Hooks.ServerLeave.Register(this, Leave),
                            () => ServerApi.Hooks.ServerLeave.Deregister(this, Leave));
+                hooks.Bind(() => On.Terraria.Player.RollLuck += RacialRollLuck,
+                           () => On.Terraria.Player.RollLuck -= RacialRollLuck);
                 hooks.Bind(() => HookEvents.Terraria.NPC.StrikeNPC += EngineStrike,
                            () => HookEvents.Terraria.NPC.StrikeNPC -= EngineStrike);
                 hooks.Bind(() => ServerApi.Hooks.NpcKilled.Register(this, Killed),
@@ -316,6 +318,28 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 Error("núcleo detenido durante el registro", e);
             }
         }
+    }
+
+    // Wrap server-owned native luck rolls only. Never create items or edit the
+    // world RNG directly; restore vanilla luck even if the original throws.
+    private int RacialRollLuck(On.Terraria.Player.orig_RollLuck orig,Player actor,int range)
+    {
+        var core=_core;
+        int slot=actor.whoAmI;
+        if(range<=1||core?.Config?.Mode!="active"||!_worldReady||
+           slot<0||slot>=Host.Players.Length||Host.Players[slot] is not
+               { RealPlayer:true,IsLoggedIn:true,Active:true,Account:not null } p||
+           !ReferenceEquals(actor,p.TPlayer)||!SkillAllowed(p)||p.IgnoreSSCPackets||p.IsBeingDisabled()||
+           core.Profiles?.Inspect(slot,Identity(p)) is not { Error:false,Saved:{ } profile } view||
+           _tokens.GetValueOrDefault(slot)!=view.Session||!Races.Known(profile.State.Race)||
+           LuckEngine.Bonus(profile.State)<=0||!float.IsFinite(actor.luck))
+            return orig(actor,range);
+        float previous=actor.luck;
+        var terms=LuckEngine.Terms(profile.State,previous);
+        int result;
+        try { actor.luck=terms.Native; result=orig(actor,range); }
+        finally { actor.luck=previous; }
+        return LuckEngine.Improve(result,range,terms.Extra,Random.Shared.Next,Random.Shared.NextDouble);
     }
 
     private static void Info(string message) => Console.WriteLine("[Origins] " + message);
@@ -1369,6 +1393,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
             p.SendInfoMessage($"Atributos | libres {state.FreePoints} | afinidad {AttributeEngine.Affinity(state.Race)}");
             foreach(var stat in AttributeEngine.All)
                 p.SendInfoMessage($"{stat}: {AttributeEngine.Points(state,stat)}/100 | efectivos {AttributeEngine.Effective(state,stat):F3}");
+            var luck=LuckEngine.Terms(state,p.TPlayer.luck);
+            p.SendInfoMessage($"Suerte ORIGINS +{LuckEngine.Bonus(state):F2} | nativa efectiva {luck.Native:F2} | oportunidades extra {luck.Extra:F2} | XP +{AttributeEngine.Effective(state,"suerte")*.5:F2}%");
             p.SendInfoMessage($"Vitalidad | curación x{AttributeEngine.HealingFactor(state):F3} | frecuencia x{AttributeEngine.RecoveryFrequency(state):F2} | pulso base +{AttributeEngine.VitalPulse(state):F2} HP/5s");
             var protection=RacialEffects.Protection(state,CurrentLunarEvent());
             p.SendInfoMessage($"Daño +{AttributeEngine.DamagePercent(state,false):F3}% | crítico +{AttributeEngine.DamagePercent(state,true):F3}% | absorción +{AttributeEngine.DrainBps(state)/100:F3} pp");
@@ -1698,7 +1724,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.17-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.18-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

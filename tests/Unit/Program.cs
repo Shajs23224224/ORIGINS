@@ -1423,6 +1423,29 @@ Test("Fase 8: aislamiento entre razas, puntos y estados", () =>
     Assert(AbilityCatalog.Train(high with { State=rank3 },s,true,false).Change==null);
     Assert(RacialPassives.Rate(rank3,rules,26,100,true,false)==0);
 });
+Test("Suerte: progresión sin saturación, afinidad genética y conservación de suerte nativa", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    var human=Races.Choose(p,"humano",true,rules,1000).Next;
+    var key=AttributeEngine.Key("suerte");
+    var zero=LuckEngine.Terms(human,.4f);
+    Assert(zero==(.4f,0));
+    var twenty=human with { Attributes=human.Attributes.SetItem(key,20) };
+    Assert(LuckEngine.Terms(twenty,0)==(1f,.2));
+    var full=human with { Attributes=human.Attributes.SetItem(key,100) };
+    Assert(LuckEngine.Bonus(full)==5&&LuckEngine.Terms(full,0)==(1f,5d));
+    Assert(LuckEngine.Terms(full,1.5f)==(1f,6d));
+    var slime=Races.Choose(p,"slime",true,rules,9999).Next;
+    slime=slime with { Attributes=slime.Attributes.SetItem(key,100) };
+    Assert(LuckEngine.Bonus(slime)==6.25&&LuckEngine.Terms(slime,0)==(1f,6.5));
+    int calls=0;
+    int Next(int range) { calls++;return range-1; }
+    Assert(LuckEngine.Improve(12,100,5,Next,()=>0)==12&&calls==5);
+    Assert(LuckEngine.Improve(0,100,5,Next,()=>0)==0&&calls==5);
+    Assert(LuckEngine.Improve(12,100,.2,Next,()=>.3)==12&&calls==5);
+    Assert(LuckEngine.Improve(12,100,.2,_=>2,()=>.1)==2);
+    Assert(LuckEngine.Improve(99,100,5,_=>0,()=>0)==0);
+});
 Test("Resiliencia: 35/40/45%, siete genéticas, umbral inclusivo y cupo exclusivo", () =>
 {
     using var store=new ProfileStore(Db());var p=Join(store,Player());
