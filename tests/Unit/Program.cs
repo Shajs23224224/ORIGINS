@@ -231,7 +231,7 @@ Test("Cierre: puntos persistentes, duplicados, límite, fracciones y afinidad", 
     Assert(store.Apply(v,assignment,203).Result==Commit.Duplicate);
     Assert(AttributeEngine.Assign(saved.Current with { State=saved.Current.State with { FreePoints=1 } },"resistencia",1,true).Change==null);
     var b=RacialEffects.Protection(saved.Current.State,LunarEvent.None);
-    Assert(b.DefenseFlat==25&&b.Resistance==10&&LunarHeritage.NativeProtection(0,b)==(true,true));
+    Assert(b.DefenseFlat==0&&b.Resistance==25&&AttributeEngine.NativeResistance(saved.Current.State));
     var state=saved.Current.State with { Attributes=saved.Current.State.Attributes.SetItem(AttributeEngine.Key("suerte"),1) };
     int sum=0;
     for(int i=0;i<100;i++) { state=AttributeEngine.RewardFraction(state,"suerte","or_xp_frac",5,out int extra);sum+=extra; }
