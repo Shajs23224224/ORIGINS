@@ -138,3 +138,6 @@ El demonio detecta colisión real con lava en el servidor, refuerza la inmunidad
 
 ### 0.12.14-dev: umbral de Protección necrótica
 - La pasiva del No muerto se activa y renueva con vida igual o inferior al 50% (antes 10%). Se mantienen la ventana de 30 segundos, recarga de 15 segundos, restauración del buff y todas las demás reglas.
+
+### 0.12.15-dev: respaldo de esquive sin armadura
+- La ventana de Protección necrótica del No muerto conserva el umbral <=50%, duración 30 s y recarga 15 s. El buff 59 se intenta una vez por activación; no se insiste continuamente si el cliente lo rechaza por equipamiento. El respaldo verifica golpe PvE (117), fuente hostil próxima, HP anterior aceptado e informe posterior no letal; devuelve el daño real con un único paquete 66 y notifica Shadow Dodge (62/2). Se confirma mediante HP posterior; texto privado ORIGINS: ESQUIVE y contador solo al confirmar. No duplica la compensación de resistencia ni el drenaje, ni exige esencia o permiso de habilidad. No manipula equipo, no evita muerte ya calculada por cliente ni promete icono nativo. No cubre PvP, ambiente, pérdidas ambiguas ni golpes solapados sin evidencia fiable. Si un envío es incierto no se reintenta.

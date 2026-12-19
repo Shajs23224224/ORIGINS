@@ -53,3 +53,6 @@ Se auditan Vigor necrótico (pulso de 6 s y bajas nocturnas), Cuerpo necrótico 
 
 ## 0.12.14-dev — Umbral de No muerto al 50%
 Solo se modifica el umbral inclusivo de Protección necrótica; mantiene 30 s de ventana y 15 s de recarga. Validación de 50/100 vs 51/100, máximos pares e impares y protocolo nativo. No se cambia la resistencia porcentual de los atributos.
+
+## 0.12.15-dev — Esquive necrótico sin armadura
+El buff 59 no se conserva en el cliente sin su conjunto según prueba manual del usuario. Se mantiene como intento único por activación. Respaldo independiente: evidencia 117 PvE, HP real del servidor antes del daño, informe 16 compatible no letal, restauración exacta vía 66 con reserva exclusiva HealthSync.Dodge, notificación 62/2, confirmación posterior y texto. No acumula restauración de resistencia para el mismo golpe ni consume presupuesto de curación. No resucita ni garantiza anular daño letal local; el paquete 62 no es prueba de inmunidad en Android. Se preserva SSC, control de modo, sesión/vida y 50%/30s/15s. Pruebas de pérdida real, duplicación, bloqueo compartido, expiración y daño letal.

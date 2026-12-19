@@ -153,7 +153,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.12.14.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.15.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -239,21 +239,47 @@ def smoke(lab,protection_test=False):
                 check(slot==undead.slot and buff==59 and duration==1800,"No muerto: 50% activa buff nativo 59 durante 30s, sin esencia")
                 undead.command("/habilidad info proteccion_necrotica")
                 undead.until("Protección necrótica | activa")
-                slot,buff,duration=undead.waitbuff(59)
-                # With no buff list from this protocol client, native maintenance
-                # restores the buff using remaining ticks, not another 30 seconds.
-                check(slot==undead.slot and 0<duration<1800,"No muerto: restaura protección con tiempo restante")
-                cmd("diagnostico",r"Protección necrótica \| activaciones 1 \| restauraciones [1-9]")
+                # Simulate the real report that Android refused buff 59: no
+                # client buff list contains it. The ward must work independently.
+                prefix="!originslab "+name+" "+name+" "
+                cmd(prefix+"hp",r"HP "+name+r" [0-9]+/100")
+                npc_log=cmd(prefix+"protection-npc",r"PROTECT_NPC [0-9]+ daño 60")
+                npc=int(re.search(r"PROTECT_NPC (\d+)",npc_log).group(1))
+                hp(45)
+                # No recent packet 16 required at steady HP. Use the accepted
+                # server snapshot at packet 117 and confirm actual post-hit HP.
+                time.sleep(1.15)
+                before_log=cmd(prefix+"hp",r"HP "+name+r" [0-9]+/100")
+                before=int(re.search("HP "+name+r" (\d+)/100",before_log).group(1))
+                undead.send(117,struct.pack("<BBhhBBB",undead.slot,2,npc,20,1,0,255))
+                time.sleep(.15)
+                hit_log=cmd(prefix+"hp",r"HP "+name+r" [0-9]+/100")
+                after=int(re.search("HP "+name+r" (\d+)/100",hit_log).group(1))
+                check(before-after==20 and after>0,"No muerto: daño real PvE recibido sin buff equipado")
+                undead.send(16,struct.pack("<Bhh",undead.slot,after,100))
+                slot,amount=struct.unpack("<Bh",undead.waitpacket(66)[:3])
+                check(slot==undead.slot and amount==20,"No muerto: restaura exactamente la pérdida no letal, sin esencia")
+                dodge=undead.waitpacket(62)
+                check(tuple(dodge[:2])==(undead.slot,2),"No muerto: paquete nativo Shadow Dodge 62/2 al jugador")
+                undead.send(16,struct.pack("<Bhh",undead.slot,before,100))
+                time.sleep(.3)
+                undead.command("/perfil")
+                undead.until("Esquives confirmados esta vida: 1 | HP restaurados: 20")
+                check(True,"No muerto: cliente confirma el HP anterior al golpe")
+                undead.send(16,struct.pack("<Bhh",undead.slot,before,100))
+                time.sleep(.3)
+                cmd("diagnostico",r"Protección necrótica \| activaciones 1 \| esquives enviados 1 \| confirmados 1 \| HP 20")
+                check(True,"No muerto: informe duplicado no genera otra restitución")
                 hp(51)
                 undead.command("/perfil")
                 undead.until("Protección necrótica | activa")
                 check(True,"No muerto: conserva ventana al recuperar vida por encima del 50%")
                 time.sleep(max(0,15.3-(time.monotonic()-start)))
-                cmd("diagnostico",r"Protección necrótica \| activaciones 1 \| restauraciones")
+                cmd("diagnostico",r"Protección necrótica \| activaciones 1 \| esquives enviados 1")
                 hp(50)
                 undead.command("/perfil")
                 undead.until("Protección necrótica | activa")
-                cmd("diagnostico",r"Protección necrótica \| activaciones 2 \| restauraciones")
+                cmd("diagnostico",r"Protección necrótica \| activaciones 2 \| esquives enviados 1")
                 hp(51)
                 cmd("!originsowner modo observe","OWNER modo guardado: observe")
                 time.sleep(.4)
@@ -264,6 +290,27 @@ def smoke(lab,protection_test=False):
                 undead.command("/perfil")
                 undead.until("Protección necrótica | enfriamiento")
                 check(True,"No muerto: renovación a 15s, modo observe cancela ventana sin reiniciar el cooldown")
+            with connect("NecroticoLetal") as undead:
+                name="NecroticoLetal"
+                prefix="!originslab "+name+" "+name+" "
+                undead.command("/raza elegir no_muerto")
+                undead.until("Usa /raza confirmar")
+                undead.command("/raza confirmar")
+                undead.until("Raza confirmada: no_muerto")
+                cmd("!originsowner recurso "+name+" 0","OWNER confirmado: recurso")
+                undead.send(16,struct.pack("<Bhh",undead.slot,40,100))
+                undead.waitbuff(59)
+                npc_log=cmd(prefix+"protection-npc",r"PROTECT_NPC [0-9]+ daño 60")
+                npc=int(re.search(r"PROTECT_NPC (\d+)",npc_log).group(1))
+                undead.send(117,struct.pack("<BBhhBBB",undead.slot,2,npc,60,1,0,255))
+                time.sleep(.2)
+                hit_log=cmd(prefix+"hp",r"HP "+name+r" -?[0-9]+/100")
+                after=int(re.search("HP "+name+r" (-?\d+)/100",hit_log).group(1))
+                check(after<=0,"No muerto: impacto letal no se convierte en una curación ficticia")
+                undead.send(16,struct.pack("<Bhh",undead.slot,0,100))
+                time.sleep(.35)
+                cmd("diagnostico",r"Protección necrótica \| activaciones 3 \| esquives enviados 1 \| confirmados 1 \| HP 20")
+                check(True,"No muerto: sin restitución ni resurrección de golpe letal")
             with connect("DemonioFuego") as demon:
                 name="DemonioFuego"
                 demon.command("/raza elegir demonio")
@@ -470,13 +517,13 @@ def smoke(lab,protection_test=False):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.12.14-dev .*active")
+        cmd("estado","ORIGINS 0.12.15-dev .*active")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.12.14-dev")
+            one.until("ORIGINS 0.12.15-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -513,7 +560,7 @@ def smoke(lab,protection_test=False):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.12.14-dev")
+                    one.until("ORIGINS 0.12.15-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -532,7 +579,7 @@ def smoke(lab,protection_test=False):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.12.14-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.15-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -1042,7 +1089,7 @@ def smoke(lab,protection_test=False):
             for mode in ("observe","active"):
                 owner.command("/originsowner modo "+mode)
                 owner.until("OWNER modo guardado: "+mode)
-                cmd("estado","ORIGINS 0.12.14-dev .*"+mode)
+                cmd("estado","ORIGINS 0.12.15-dev .*"+mode)
                 check(json.loads(config.read_text())["mode"]==mode,"modo persistente desde el juego: "+mode)
             owner.command("/origins owner perfil OrigenRaza1")
             owner.until("OWNER perfil | vampiro")

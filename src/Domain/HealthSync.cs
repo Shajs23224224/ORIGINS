@@ -93,6 +93,15 @@ internal sealed class HealthSync
         int n=Math.Min(loss-1,amount);
         return Pending=new Request(id,hp,max,n,now);
     }
+    // The ward refunds exactly ONE verified nonlethal loss. No health budget
+    // or partial resistance floor applies; never exceed server pre-hit HP.
+    public Request? Dodge(long id,int loss,int hp,int max,long now)
+    {
+        if(id<=_lastSequence) return null;
+        _lastSequence=id;
+        if(Blocked||Pending!=null||hp<=0||hp>=max||max>short.MaxValue||loss<=0||loss>max-hp) return null;
+        return Pending=new Request(id,hp,max,loss,now);
+    }
     private Request? Reserve(long id,int amount,int hp,int max,int cap,long now)
     {
         if(Blocked||Pending!=null||hp<=0||max<=0||hp>=max||amount<=0) return null;

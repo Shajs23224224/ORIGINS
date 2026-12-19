@@ -170,6 +170,24 @@ Test("No muerto: ventana innata 50% inclusivo, 30s, renovación a 15s, sin exten
     Assert(paused.Until==0&&paused.Ready==16000&&paused.Advance(3000,true,1,100)==paused);
     Assert(paused.Advance(16000,true,1,100).Ticks(16000)==1800);
 });
+Test("No muerto: esquive independiente, restitución exacta, un envío y jamás resurrección", () =>
+{
+    var h=new HealthSync();
+    Assert(h.Fixed(1,10,40,100,10,1) is {Amount:10});
+    Assert(h.Observe(50,100,2)==Outcome.Confirmed&&h.Available(3,10)==0);
+    Assert(h.Dodge(2,20,30,100,3) is {Amount:20});
+    Assert(h.Dodge(3,20,30,100,3)==null&&h.Protect(4,20,19,30,100,3)==null);
+    Assert(h.Observe(50,100,4)==Outcome.Confirmed);
+    Assert(h.Dodge(4,20,30,100,5)==null);
+    Assert(h.Dodge(5,1,49,100,6) is {Amount:1});
+    Assert(h.Observe(50,100,7)==Outcome.Confirmed);
+    Assert(h.Dodge(6,50,0,100,8)==null&&h.Dodge(7,80,30,100,9)==null);
+    Assert(h.Dodge(8,20,30,100,10) is {Amount:20});
+    Assert(h.Observe(29,100,11)==Outcome.Unknown&&h.Blocked);
+    Assert(h.Dodge(9,20,29,100,12)==null&&h.Resync(29,100));
+    Assert(h.Dodge(10,20,29,100,13) is {Amount:20});
+    Assert(h.Expire(2513)&&h.Pending==null&&h.Blocked);
+});
 Test("No muerto: vigor, bajas nocturnas, resistencia y habilidades originales", () =>
 {
     using var store=new ProfileStore(Db());var profile=Join(store,Player());
