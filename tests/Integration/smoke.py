@@ -161,7 +161,7 @@ def run(lab, number, clients):
         check(server.returncode==0 and "Cierre completado" in read(),f"cierre {number} con descarga de Origins")
         check("Exception" not in read(),f"sin excepciones sin controlar en arranque {number}")
 
-def smoke(lab):
+def smoke(lab,copper=False):
     source=Path(os.environ["TSHOCK_DIR"]).resolve()
     dll=Path(__file__).resolve().parents[2]/"src/bin/Release/net9.0/Origins.dll"
     print("SHA-256",hashlib.sha256(dll.read_bytes()).hexdigest(),flush=True)
@@ -200,6 +200,79 @@ def smoke(lab):
     def account(name):
         with sqlite3.connect(data/"tshock.sqlite") as con:
             return con.execute("SELECT ID FROM Users WHERE Username=?",(name,)).fetchone()[0]
+    if copper:
+        lab_project=Path(__file__).resolve().parents[1]/"CombatLab/CombatLab.csproj"
+        subprocess.run(["dotnet","build",str(lab_project),"-c","Release","-m:1",
+                        "-p:UseSharedCompilation=false","-p:RestorePackagesWithLockFile=false"],check=True)
+        shutil.copy2(lab_project.parent/"bin/Release/net9.0/Origins.CombatLab.dll",plugins/"Origins.CombatLab.dll")
+        with run(lab,1,clients) as (cmd,connect):
+            cmd("!group addperm default origins.skill","Group default has been modified successfully")
+            for sword in ("short","broad"):
+                name="Cobre"+sword
+                with connect(name) as v:
+                    v.command("/raza elegir vampiro")
+                    v.until("Usa /raza confirmar")
+                    v.command("/raza confirmar")
+                    v.until("Raza confirmada: vampiro")
+                    aid=account(name)
+                    cmd("!originsowner xp "+name+" 10000","OWNER confirmado: xp")
+                    if sql("select genetic_quality from progress where account_id=?",(aid,))!=[(6,)]:
+                        cmd("!originsowner calidad "+name+" divina","OWNER confirmado: calidad")
+                    print(cmd("!originsowner perfil "+name,"OWNER perfil"),flush=True)
+                    v.command("/atributos asignar espiritu 10")
+                    hp=60
+                    packets=[]
+                    def record(t,d):
+                        nonlocal hp
+                        if t in (35,66):
+                            slot,n=struct.unpack("<Bh",d[:3])
+                            if slot==v.slot:
+                                packets.append((t,n))
+                                if t==66:
+                                    hp=min(100,hp+n)
+                                    v.send(16,struct.pack("<Bhh",v.slot,hp,100))
+                        if t==82:
+                            print("CHAT",d.decode("utf8","replace")[-170:],flush=True)
+                    def query(command,needle):
+                        v.command(command)
+                        deadline=time.monotonic()+4
+                        while time.monotonic()<deadline:
+                            t,d=v.read()
+                            record(t,d)
+                            if t==82 and needle.encode() in d:return
+                        raise TimeoutError(needle)
+                    time.sleep(.4)
+                    query("/atributos","Gasto permanente")
+                    query("/genetica","Genética")
+                    print("BUILD",sql("select level,free_points,genetic_quality,stage,blood from profile join progress using(account_id) where account_id=?",(aid,)),sql("select code,points from attribute where account_id=?",(aid,)),flush=True)
+                    check(sql("select level,free_points,genetic_quality from progress where account_id=?",(aid,))==[(11,0,6)],"build nivel 11 divina sin puntos libres")
+                    v.send(16,struct.pack("<Bhh",v.slot,60,100))
+                    time.sleep(.35)
+                    prefix="!originslab "+name+" "+name+" "
+                    cmd(prefix+"hp","HP "+name+" 60/100")
+                    query("/recurso","Tasas teóricas")
+                    kills=0
+                    for j in range(1,33):
+                        report=cmd(prefix+sword,"COPPER "+sword)
+                        line=re.search(r"COPPER [^\n]+",report).group(0)
+                        if "after=0 " in line:kills+=1
+                        time.sleep(.16)
+                        query("/recurso","Tasas teóricas")
+                        print("HIT",j,line,"hp",hp,"packets",packets,flush=True)
+                        packets.clear()
+                        time.sleep(.13)
+                        if kills==3:break
+                    query("/recurso","Tasas teóricas")
+                    print("DAY_END",sword,hp,cmd(prefix+"hp",f"HP {name} {hp}/100"),flush=True)
+                    cmd(prefix+"hp-night","HP "+name)
+                    start=time.monotonic()
+                    while time.monotonic()-start<11:
+                        t,d=v.read()
+                        record(t,d)
+                        if t in (35,66):print("NIGHT",sword,round(time.monotonic()-start,2),packets,hp,flush=True)
+                    query("/recurso","Tasas teóricas")
+                    print("END",sword,hp,cmd(prefix+"hp",f"HP {name} {hp}/100"),flush=True)
+        return
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
@@ -810,6 +883,8 @@ def smoke(lab):
           "fase 12: integridad v8 tras combate multijugador y evoluciones")
 
 if __name__=="__main__":
+    with tempfile.TemporaryDirectory(prefix="copper-") as tmp:
+        smoke(Path(tmp),True)
     with tempfile.TemporaryDirectory(prefix="origins-") as tmp:
         smoke(Path(tmp))
     print("RESULTADO | Integración aprobada")

@@ -15,6 +15,7 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
     public override string Author=>"ORIGINS tests";
     public override Version Version=>new(1,0);
     private readonly ConcurrentQueue<(string First,string Last,string Mode)> _requests=new();
+    private NPC? _target;
     private Command? _command;
     public override void Initialize()
     {
@@ -44,6 +45,29 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
             }
             int x=Math.Clamp((int)last.TPlayer.position.X+40,32,Main.maxTilesX*16-32);
             int y=Math.Clamp((int)last.TPlayer.position.Y,32,Main.maxTilesY*16-32);
+            if(request.Mode is "short" or "broad")
+            {
+                Main.dayTime=true;
+                var actor=last.TPlayer;
+                var item=new Item();
+                item.SetDefaults(request.Mode=="short"?ItemID.CopperShortsword:ItemID.CopperBroadsword);
+                actor.inventory[0]=item;
+                actor.selectedItem=0;
+                if(_target==null || !_target.active || _target.life<=0)
+                {
+                    int index=NPC.NewNPC(new EntitySource_DebugCommand(),x,y,NPCID.BlueSlime);
+                    _target=Main.npc[index];
+                }
+                var slime=_target;
+                slime.position=actor.position;
+                slime.position.X+=30;
+                int start=slime.life;
+                int def=slime.defense;
+                slime.StrikeNPC(item.damage,item.knockBack,1,false,false,0,actor);
+                int left=Math.Max(0,slime.life);
+                Console.WriteLine($"COPPER {request.Mode} item={item.type} base={item.damage} slime={slime.type} defense={def} before={start} after={left} damage={start-left}");
+                return;
+            }
             int type=request.Mode=="health-zombie"?NPCID.Zombie:request.Mode=="xp-boss"?NPCID.KingSlime:NPCID.BlueSlime;
             int id=NPC.NewNPC(new EntitySource_DebugCommand(),x,y,type);
             if(id<0||id>=Main.maxNPCs) throw new InvalidOperationException("No se creó el NPC.");
