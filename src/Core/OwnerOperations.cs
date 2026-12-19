@@ -23,11 +23,14 @@ internal static class OwnerOperations
         var p=profile.State;
         if(!Races.Known(p.Race))
             return (null,"Perfil o propietario no válido.");
-        if(action=="recurso"?amount is <0 or >100:amount is <1 or >1000000)
+        if(action=="calidad"?amount is <0 or >6:action=="recurso"?amount is <0 or >100:amount is <1 or >1000000)
             return (null,"Cantidad inválida.");
         Progress next;
         switch(action)
         {
+            case "calidad":
+                next=p with { Evolution=p.Evolution with { GeneticQuality=amount } };
+                break;
             case "xp":
                 if(p.Xp>long.MaxValue-amount) return (null,"Límite de XP alcanzado.");
                 long xp=p.Xp+amount;
