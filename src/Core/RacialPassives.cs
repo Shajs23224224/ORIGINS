@@ -6,6 +6,11 @@ namespace Origins.Core;
 // daño declarado por el cliente. La curación comparte un único cupo por vida.
 internal static class RacialPassives
 {
+    // Innate demon trait, independent of fury, combat and genetic quality.
+    // Native Obsidian Skin includes lavaImmune, fireWalk and normal On Fire immunity.
+    public static int InfernalBuff(Progress p)=>p.Race=="demonio"?Terraria.ID.BuffID.ObsidianSkin:0;
+    public const int InfernalDurationTicks=360;
+    public const int InfernalRefreshTicks=240;
     public static string Stage(Progress p,Rules rules)
     {
         if(p.Race=="vampiro") return rules.Stages.Last(s=>s.Xp<=p.Xp).Id;

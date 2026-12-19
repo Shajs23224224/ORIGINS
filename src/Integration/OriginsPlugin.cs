@@ -193,6 +193,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private long _validHits,_validKills,_buffs,_rewardRejected;
     private const string Permission = "origins.admin";
     private readonly Pulse _pulse = new(1000);
+    private readonly Pulse _infernalPulse = new(500);
     private readonly object _life = new();
     private volatile Runtime? _core;
     private Subscriptions? _subscriptions;
@@ -328,7 +329,9 @@ public sealed class OriginsPlugin : TerrariaPlugin
         core.Profiles?.SetBloodEnabled(core.Config.Mode=="active" && !LunarHeritage.Calculate(0,CurrentLunarEvent()).SuspendBlood);
         FlushDrain(core);
         HealthUpdate(core);
-        if (!_pulse.Due(Environment.TickCount64)) return;
+        long tick=Environment.TickCount64;
+        if(_infernalPulse.Due(tick)) InfernalProtectionUpdate(core);
+        if (!_pulse.Due(tick)) return;
         LunarProtectionUpdate(core);
         _day = Main.dayTime;
         _ssc = Main.ServerSideCharacter;
@@ -476,6 +479,38 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(!rewardKill) return;
         if(core.Profiles?.QueueChange(player.Index,view.Value.Session,current=>RacialSkills.Reward(current,rules,type,boss,maxHp,complete))!=true)
             Interlocked.Increment(ref _rewardRejected);
+    }
+
+    // This is an innate environmental trait, not a healing skill. Do not
+    // require fury, missing HP, combat activation, PvE or skill permission.
+    private static bool CanInfernal(TSPlayer p) =>
+        p is { RealPlayer:true,IsLoggedIn:true,Active:true,Account:not null } &&
+        Living(p)&&Main.ServerSideCharacter&&!p.IgnoreSSCPackets&&!p.IsBeingDisabled();
+
+    private void InfernalProtectionUpdate(Runtime core)
+    {
+        if(core.Config?.Mode!="active") return;
+        foreach(var pair in _tokens)
+        {
+            if(Host.Players[pair.Key] is not { } player||!CanInfernal(player)||
+                player.Account?.ID!=pair.Value.AccountId||
+                core.Profiles?.Inspect(pair.Key,Identity(player)) is not { Error:false,Saved:{ } profile } view||
+                view.Session!=pair.Value) continue;
+            ApplyInfernalProtection(player,profile.State);
+        }
+    }
+
+    private void ApplyInfernalProtection(TSPlayer player,Progress state)
+    {
+        if(_core?.Config?.Mode!="active"||!CanInfernal(player)) return;
+        int buff=RacialPassives.InfernalBuff(state);
+        if(buff==0) return;
+        var native=player.TPlayer;
+        for(int i=0;i<native.buffType.Length;i++)
+            if(native.buffType[i]==buff&&native.buffTime[i]>RacialPassives.InfernalRefreshTicks) return;
+        // Grant the actual native buff, not HP refunds. A six-second lease
+        // renewed before expiry tolerates latency; longer potions are preserved.
+        player.SetBuff(buff,RacialPassives.InfernalDurationTicks);
     }
 
     // The resistance attribute unlocks the single native Endurance buff at
@@ -860,7 +895,10 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var code=_choices.Confirm(token,profile,secret,now);
             if(code==null || !Living(p)) { p.SendErrorMessage("No hay elección válida."); return; }
             Submit(p,token,Races.Choose(profile,code,secret,rules),(current,receipt)=>
-                current.SendSuccessMessage("Raza confirmada: "+receipt.Current.State.Race));
+            {
+                ApplyInfernalProtection(current,receipt.Current.State);
+                current.SendSuccessMessage("Raza confirmada: "+receipt.Current.State.Race);
+            });
             return;
         }
         if(args.Parameters.Count==0) ShowProfile(args);
@@ -1218,6 +1256,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(Races.All.TryGetValue(state.Race,out var spec))
                 p.SendInfoMessage($"{spec.Resource}: {RacialSkills.Resource(state)}/100 | {spec.SkillName}");
             if(state.Race=="vampiro" && core.Config is { } rules) BloodStatus(p,view,rules);
+            if(state.Race=="demonio") p.SendInfoMessage($"Pasiva infernal | lava, bloques calientes y En llamas | {(core.Config?.Mode=="active"&&CanInfernal(p)?"Piel de obsidiana automática":"pausada")}");
             ShowXp(p,state);
             if(state.Race=="slime") p.SendInfoMessage($"Absorciones registradas: {state.Attributes.Where(x=>x.Key.StartsWith("abs_",StringComparison.Ordinal)).Sum(x=>(long)x.Value)}");
         }
@@ -1353,7 +1392,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.9-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.10-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

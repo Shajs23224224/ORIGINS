@@ -129,6 +129,18 @@ Test("Cierre: cien atributos de las diez razas y 70 genéticas con gasto atómic
         Assert(RacialPassives.RecoveryExact(state,rules,false,true,true).Hp>0);
     }
 });
+Test("Demonio: inmunidad nativa a lava y bloques calientes desde nivel 1, sin furia", () =>
+{
+    using var store=new ProfileStore(Db());var profile=Join(store,Player());
+    foreach(var race in Races.All.Keys)
+        foreach(int roll in new[]{0,1000,9999})
+        {
+            var state=RacialSkills.SetResource(Races.Choose(profile,race,true,rules,roll).Next,0);
+            Assert(RacialPassives.InfernalBuff(state)==(race=="demonio"?BuffID.ObsidianSkin:0));
+        }
+    Assert(RacialPassives.InfernalDurationTicks==360&&
+        RacialPassives.InfernalRefreshTicks>=120&&RacialPassives.InfernalRefreshTicks<RacialPassives.InfernalDurationTicks);
+});
 Test("Resistencia porcentual: 7/40/50/100 puntos, fracciones y afinidad, sin defensa plana", () =>
 {
     using var store=new ProfileStore(Db());var profile=Join(store,Player());

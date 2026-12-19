@@ -13,7 +13,7 @@ internal static class Races
     {
         new("humano","Humano","Determinación","superacion","Superación",BuffID.Ironskin,20,20,90,"Fortaleza y adaptación"),
         new("vampiro","Vampiro","Sangre","frenesi","Frenesí",BuffID.Regeneration,30,15,180,"Recuperación nocturna y absorción"),
-        new("demonio","Demonio","Ira infernal","furia","Furia infernal",BuffID.Wrath,25,15,100,"Daño ofensivo temporal"),
+        new("demonio","Demonio","Ira infernal","furia","Furia infernal",BuffID.Wrath,25,15,100,"Inmunidad a lava y bloques calientes; furia ofensiva"),
         new("angel","Ángel","Gracia divina","bendicion","Bendición celestial",BuffID.Lifeforce,25,20,120,"Vitalidad temporal"),
         new("elfo","Elfo","Esencia natural","afinidad","Afinidad natural",BuffID.Swiftness,20,25,90,"Movilidad temporal"),
         new("no_muerto","No muerto","Esencia necrótica","necrosis","Cuerpo necrótico",BuffID.Endurance,25,20,110,"Resistencia temporal"),

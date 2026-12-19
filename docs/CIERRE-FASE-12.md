@@ -38,3 +38,6 @@ La defensa y resistencia lunar, de atributo y de ruta se combinan en el modelo d
 
 ## Verificación
 La base #83 pasó 126/126 pruebas y cuatro clientes TShock. La candidata agrega matriz de diez atributos × diez razas × siete genéticas, gasto y duplicado SQLite, precisión de recompensas, especializaciones, Primordial, efectos y comandos reales con semilla sintética de hitos en el servidor detenido. La CI correspondiente debe aprobar antes de instalar el binario. Validación real PC/Android, prueba de carga a escala objetivo y valores arbitrarios de daño entrante siguen sujetos a aceptación; no se declara estable.
+
+## Demonio: pasiva de inmunidad infernal
+Desde 0.12.10, Piel de obsidiana nativa (360 ticks, comprobación cada 500 ms) para demonios auténticos, vivos y con SSC activo. No depende de furia, nivel, genética, PvP ni permisos de habilidades. No se renueva en observe o si TShock deshabilita el personaje; un buff previo puede persistir hasta su expiración. No se altera el equipamiento ni los anticheat. La física nativa cubre lava, bloques calientes y En llamas normal; no otras fuentes de daño.

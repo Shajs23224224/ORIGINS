@@ -40,6 +40,13 @@ class Client:
             t,d=self.read()
             if t==n:return d
         raise TimeoutError(str(n))
+    def waitbuff(self,buff,timeout=10):
+        end=time.monotonic()+timeout
+        while time.monotonic()<end:
+            t,d=self.read()
+            if t==55 and len(d)>=7 and struct.unpack_from("<H",d,1)[0]==buff:
+                return struct.unpack_from("<BHi",d)
+        raise TimeoutError("buff "+str(buff))
     def enter(self,name,identity):
         self.send(1,txt('Terraria326'))
         slot=self.waitpacket(3)[0]
@@ -146,7 +153,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.12.9.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.10.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -207,6 +214,40 @@ def smoke(lab,protection_test=False):
         shutil.copy2(lab_project.parent/"bin/Release/net9.0/Origins.CombatLab.dll",plugins/"Origins.CombatLab.dll")
         with run(lab,1,clients) as (cmd,connect):
             cmd("!group addperm default origins.skill","Group default has been modified successfully")
+            with connect("DemonioFuego") as demon:
+                name="DemonioFuego"
+                demon.command("/raza elegir demonio")
+                demon.until("Usa /raza confirmar")
+                demon.command("/raza confirmar")
+                demon.until("Raza confirmada: demonio")
+                demon.command("/perfil")
+                demon.until("Pasiva infernal")
+                slot,buff,duration=demon.waitbuff(1)
+                check(slot==demon.slot and buff==1 and duration==360,"Demonio nivel 1: Piel de obsidiana nativa por seis segundos")
+                cmd("!originsowner recurso "+name+" 0","OWNER confirmado: recurso")
+                start=time.monotonic()
+                # A renewal past the original six-second lease proves sustained
+                # native immunity; the protocol client doesn't emulate lava physics.
+                while time.monotonic()-start<6.2:
+                    slot,buff,duration=demon.waitbuff(1)
+                    check_ok=slot==demon.slot and buff==1 and duration==360
+                    if not check_ok: raise AssertionError("Renovación infernal incorrecta")
+                check(True,"Demonio: recurso cero y renovación continua más allá del plazo inicial")
+            with connect("DemonioFuego") as demon:
+                slot,buff,duration=demon.waitbuff(1)
+                check(slot==demon.slot and duration==360,"Demonio: inmunidad renovada al reconectar")
+                cmd("!originsowner modo observe","OWNER modo guardado: observe")
+                time.sleep(.8)
+                demon.command("/perfil")
+                demon.until("Pasiva infernal | lava, bloques calientes y En llamas | pausada")
+                before=demon.buff_packets
+                time.sleep(1.2)
+                demon.command("/perfil")
+                demon.until("Pasiva infernal | lava, bloques calientes y En llamas | pausada")
+                check(demon.buff_packets==before,"Demonio: en observe no se renueva la protección")
+                cmd("!originsowner modo active","OWNER modo guardado: active")
+                slot,buff,duration=demon.waitbuff(1)
+                check(slot==demon.slot and duration==360,"Demonio: inmunidad restaurada al activar")
             with connect("Resistencia7") as vamp:
                 name="Resistencia7"
                 prefix="!originslab "+name+" "+name+" "
@@ -237,7 +278,7 @@ def smoke(lab,protection_test=False):
                 vamp.send(16,struct.pack("<Bhh",vamp.slot,hp,100))
                 packet=vamp.waitpacket(66)
                 slot,amount=struct.unpack("<Bh",packet[:3])
-                check(slot==vamp.slot and amount==1 and not ({5,114}&vamp.buff_ids),"Resistencia 7: 1,75% de 60 HP sin buff nativo")
+                check(slot==vamp.slot and amount==1 and not ({1,5,114}&vamp.buff_ids),"Resistencia 7: 1,75% de 60 HP sin buff nativo")
                 vamp.send(16,struct.pack("<Bhh",vamp.slot,hp+amount,100))
                 time.sleep(.35)
                 cmd(prefix+"hp",f"HP {name} {hp+amount}/100")
@@ -317,13 +358,13 @@ def smoke(lab,protection_test=False):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.12.9-dev .*active")
+        cmd("estado","ORIGINS 0.12.10-dev .*active")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.12.9-dev")
+            one.until("ORIGINS 0.12.10-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -360,7 +401,7 @@ def smoke(lab,protection_test=False):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.12.9-dev")
+                    one.until("ORIGINS 0.12.10-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -379,7 +420,7 @@ def smoke(lab,protection_test=False):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.12.9-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.10-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -889,7 +930,7 @@ def smoke(lab,protection_test=False):
             for mode in ("observe","active"):
                 owner.command("/originsowner modo "+mode)
                 owner.until("OWNER modo guardado: "+mode)
-                cmd("estado","ORIGINS 0.12.9-dev .*"+mode)
+                cmd("estado","ORIGINS 0.12.10-dev .*"+mode)
                 check(json.loads(config.read_text())["mode"]==mode,"modo persistente desde el juego: "+mode)
             owner.command("/origins owner perfil OrigenRaza1")
             owner.until("OWNER perfil | vampiro")
