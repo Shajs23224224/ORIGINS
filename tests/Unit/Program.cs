@@ -253,6 +253,22 @@ Test("Cierre: las tres especializaciones y Primordial son independientes de jera
     var other=unlocked.State with { Race="humano" };
     Assert(!VampirePaths.Primordial(other)&&VampirePaths.Current(other)==VampirePath.None);
 });
+Test("Herencia lunar: antigüedad al anochecer y lunas de sangre independientes", () =>
+{
+    using var store=new ProfileStore(Db());var visit=Player();var original=Join(store,visit);
+    var p=store.Apply(visit,Races.Choose(original,"vampiro",true,rules,9999),201).Current;
+    var id=Guid.NewGuid();
+    var dusk=EvolutionEngine.CreditLunarProgress(p,1,0,id)!;
+    var result=store.Apply(visit,dusk,202);
+    Assert(result.Result==Commit.Saved&&result.Current.State.Evolution.LunarNights==1&&result.Current.State.Evolution.BloodMoons==0);
+    Assert(store.Apply(visit,dusk,203).Result==Commit.Duplicate);
+    var dawn=EvolutionEngine.CreditLunarProgress(result.Current,0,1,Guid.NewGuid())!;
+    var after=store.Apply(visit,dawn,204).Current;
+    Assert(after.State.Evolution.LunarNights==1&&after.State.Evolution.BloodMoons==1);
+    Assert(EvolutionEngine.CreditLunarProgress(after,0,0,Guid.NewGuid())==null);
+    Assert(EvolutionEngine.CreditLunarProgress(after,1,0,Guid.Empty)==null);
+    Assert(EvolutionEngine.CreditLunarProgress(after with {State=after.State with {Race="humano"}},1,0,Guid.NewGuid())==null);
+});
 Test("Fase 12: cohorte lunar excluye muerte, reconexión y llegada tardía", () =>
 {
     var cohort=new NightAttendance();

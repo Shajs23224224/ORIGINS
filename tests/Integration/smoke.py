@@ -146,7 +146,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.12.7.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.8.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -243,18 +243,56 @@ def smoke(lab,protection_test=False):
                 vamp.command("/atributos lista")
                 vamp.until("HP protegidos confirmados esta vida: 1")
                 check(True,"Resistencia: protección confirmada sin acreditar absorción")
+            with connect("NochesVampiro") as vamp:
+                name="NochesVampiro"
+                prefix="!originslab "+name+" "+name+" "
+                cmd(prefix+"calendar-dawn","CALENDAR calendar-dawn")
+                vamp.command("/raza elegir vampiro")
+                vamp.until("Usa /raza confirmar")
+                vamp.command("/raza confirmar")
+                vamp.until("Raza confirmada: vampiro")
+                aid=account(name)
+                def lunar_values():
+                    return sql("select lunar_nights,blood_moons from progress where account_id=?",(aid,))
+                def lunar_expect(nights,blood):
+                    deadline=time.monotonic()+5
+                    while time.monotonic()<deadline:
+                        if lunar_values()==[(nights,blood)]:return
+                        time.sleep(.05)
+                    raise AssertionError(f"noches esperadas {(nights,blood)}, reales {lunar_values()}")
+                lunar_expect(0,0)
+                for repeat in range(3):
+                    cmd(prefix+"calendar-dusk","CALENDAR calendar-dusk")
+                    lunar_expect(repeat+1,0)
+                    cmd(prefix+"calendar-dusk","CALENDAR calendar-dusk")
+                    time.sleep(.15)
+                    lunar_expect(repeat+1,0)
+                    if repeat<2:
+                        cmd(prefix+"calendar-dawn","CALENDAR calendar-dawn")
+                vamp.command("/recurso")
+                vamp.until("Herencia Lunar | 3 noches")
+                check(True,"Herencia Lunar: tres anocheceres acreditados sin esperar el amanecer ni duplicar")
+            with connect("NochesVampiro") as vamp:
+                lunar_expect(3,0)
+                cmd(prefix+"calendar-dawn","CALENDAR calendar-dawn")
+                cmd(prefix+"calendar-blood","CALENDAR calendar-blood")
+                lunar_expect(4,0)
+                cmd(prefix+"calendar-dawn","CALENDAR calendar-dawn")
+                lunar_expect(4,1)
+                check(True,"Herencia Lunar: reinicio de sesión conserva noches y luna de sangre exige amanecer")
+
         return
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.12.7-dev .*active")
+        cmd("estado","ORIGINS 0.12.8-dev .*active")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.12.7-dev")
+            one.until("ORIGINS 0.12.8-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -291,7 +329,7 @@ def smoke(lab,protection_test=False):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.12.7-dev")
+                    one.until("ORIGINS 0.12.8-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -310,7 +348,7 @@ def smoke(lab,protection_test=False):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.12.7-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.8-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -820,7 +858,7 @@ def smoke(lab,protection_test=False):
             for mode in ("observe","active"):
                 owner.command("/originsowner modo "+mode)
                 owner.until("OWNER modo guardado: "+mode)
-                cmd("estado","ORIGINS 0.12.7-dev .*"+mode)
+                cmd("estado","ORIGINS 0.12.8-dev .*"+mode)
                 check(json.loads(config.read_text())["mode"]==mode,"modo persistente desde el juego: "+mode)
             owner.command("/origins owner perfil OrigenRaza1")
             owner.until("OWNER perfil | vampiro")

@@ -247,7 +247,7 @@ internal sealed class PlayerProfiles : IDisposable
 
     // Las bajas consecutivas se calculan con la revisión vigente en el escritor, no con
     // una copia que puede haber quedado obsoleta mientras se guardaba otra baja.
-    public bool QueueChange(int slot, Session token, Func<Profile,Change?> create)
+    public bool QueueChange(int slot, Session token, Func<Profile,Change?> create,Action<Commit?>? completed=null)
     {
         lock (_gate)
         {
@@ -255,6 +255,7 @@ internal sealed class PlayerProfiles : IDisposable
                 e.Snapshot==null || e.Failed || _work.Count>=512) return false;
             _work.Add(() =>
             {
+                Commit? outcome=null;
                 try
                 {
                     Profile? current;
@@ -264,7 +265,8 @@ internal sealed class PlayerProfiles : IDisposable
                     if(change==null) return;
                     var result=_store.Apply(e.Visit,change,Utc());
                     lock(_gate) { if(e.Attached) e.Advance(_now()); e.Snapshot=result.Current; }
-                    if(result.Result!=Commit.Saved)
+                    outcome=result.Result;
+                    if(outcome is not (Commit.Saved or Commit.Duplicate))
                         Fault(new InvalidOperationException("Recompensa sin confirmar: "+result.Result));
                 }
                 catch(Exception ex)
@@ -272,6 +274,7 @@ internal sealed class PlayerProfiles : IDisposable
                     lock(_gate) { if(e.Attached) e.Advance(_now()); e.Failed=true; }
                     Fault(ex);
                 }
+                finally { completed?.Invoke(outcome); }
             });
             return true;
         }

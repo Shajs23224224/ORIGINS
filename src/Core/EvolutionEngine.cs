@@ -103,10 +103,13 @@ internal static class EvolutionEngine
     }
 
     public static Change? CreditLunarNights(Profile p,long nights,int blood)
+        => nights<=0||blood>nights?null:CreditLunarProgress(p,nights,blood,Guid.NewGuid());
+
+    public static Change? CreditLunarProgress(Profile p,long nights,int blood,Guid mutation)
     {
-        if(p.State.Race!="vampiro"||nights<=0||blood<0||blood>nights) return null;
+        if(p.State.Race!="vampiro"||nights<0||blood<0||(nights==0&&blood==0)||mutation==Guid.Empty) return null;
         var e=p.State.Evolution;
-        return new(Guid.NewGuid(),"lunar_nights",p.Revision,p.State with { Evolution=e with
+        return new(mutation,nights==0?"vampire_blood_moon":"lunar_nights",p.Revision,p.State with { Evolution=e with
         {
             LunarNights=e.LunarNights>long.MaxValue-nights?long.MaxValue:e.LunarNights+nights,
             BloodMoons=(int)Math.Min(int.MaxValue,(long)e.BloodMoons+blood)

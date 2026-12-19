@@ -23,7 +23,15 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private readonly EvolutionChoices _evolutions = new();
     private readonly Dictionary<long,long> _pendingDrain=new();
     private readonly NightAttendance _nightParticipants=new();
-    private readonly Dictionary<long,(long Nights,int Blood)> _pendingNights=new();
+    private sealed class LunarCredit(Guid id,long nights,int blood)
+    {
+        public readonly Guid Id=id;
+        public readonly long Nights=nights;
+        public readonly int Blood=blood;
+        public Change? Prepared;
+    }
+    private readonly Dictionary<long,Queue<LunarCredit>> _pendingNights=new();
+    private readonly HashSet<long> _nightWrites=new();
     private bool? _lunarDay;
     private bool _bloodNight;
     private LunarCalendar? _calendar;
@@ -45,8 +53,14 @@ public sealed class OriginsPlugin : TerrariaPlugin
         {
             _nightParticipants.Clear();
             foreach(var pair in _tokens)
+            {
+                // Antigüedad cuenta el inicio de una noche para cuentas vampiras
+                // conectadas; la prueba de supervivencia se reserva a lunas de sangre.
+                if(LunarConnected(core,pair.Key,pair.Value))
+                    EnqueueLunarCredit(pair.Value.AccountId,1,0);
                 if(_lifeEpoch.TryGetValue(pair.Value,out long epoch)&&LunarEligible(core,pair.Key,pair.Value,epoch))
                     _nightParticipants.Add(pair.Key,pair.Value,epoch);
+            }
             if(_calendar!=null)
             {
                 try
@@ -77,12 +91,9 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(!day) _bloodNight|=Main.bloodMoon;
             else
             {
-                foreach(var token in _nightParticipants.Completed())
-                {
-                    var old=_pendingNights.GetValueOrDefault(token.AccountId);
-                    _pendingNights[token.AccountId]=(old.Nights==long.MaxValue?old.Nights:old.Nights+1,
-                        _bloodNight&&old.Blood<int.MaxValue?old.Blood+1:old.Blood);
-                }
+                if(_bloodNight)
+                    foreach(var token in _nightParticipants.Completed())
+                        EnqueueLunarCredit(token.AccountId,0,1);
                 _nightParticipants.Clear();
                 _crimson=false; if(_seasonalHalloween) Main.halloween=_previousHalloween; _seasonalHalloween=false;
                 if(_scheduledEclipse) { Main.eclipse=true; _scheduledEclipse=false; NetMessage.SendData(MessageID.WorldData); }
@@ -92,11 +103,32 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(_pendingNights.Count==0) return;
         foreach(var pair in _tokens)
         {
-            if(!_pendingNights.TryGetValue(pair.Value.AccountId,out var count)) continue;
-            if(core.Profiles?.QueueChange(pair.Key,pair.Value,current=>EvolutionEngine.CreditLunarNights(current,count.Nights,count.Blood))==true)
-                _pendingNights.Remove(pair.Value.AccountId);
+            var account=pair.Value.AccountId;
+            if(_nightWrites.Contains(account)||!_pendingNights.TryGetValue(account,out var pending)||!pending.TryPeek(out var credit)) continue;
+            if(core.Profiles?.QueueChange(pair.Key,pair.Value,
+                current=>credit.Prepared??=EvolutionEngine.CreditLunarProgress(current,credit.Nights,credit.Blood,credit.Id),
+                outcome=>_completed.Enqueue(()=>
+                {
+                    _nightWrites.Remove(account);
+                    if(outcome==Commit.Conflict) credit.Prepared=null;
+                    if(outcome is not (Commit.Saved or Commit.Duplicate)||!_pendingNights.TryGetValue(account,out var outstanding)||
+                        !outstanding.TryPeek(out var first)||first.Id!=credit.Id) return;
+                    outstanding.Dequeue();
+                    if(outstanding.Count==0) _pendingNights.Remove(account);
+                }))==true) _nightWrites.Add(account);
         }
     }
+    private void EnqueueLunarCredit(long account,long nights,int blood)
+    {
+        if(!_pendingNights.TryGetValue(account,out var queue)) _pendingNights[account]=queue=new();
+        queue.Enqueue(new(Guid.NewGuid(),nights,blood));
+    }
+    private bool LunarConnected(Runtime core,int slot,Session token) =>
+        _tokens.TryGetValue(slot,out var current)&&current==token&&
+        Host.Players[slot] is { IsLoggedIn:true, RealPlayer:true, Active:true, Account:not null } p&&
+        core.Profiles?.Inspect(slot,Identity(p)) is {Error:false,Saved:{ } profile} view&&
+        view.Session==token&&profile.State.Race=="vampiro";
+
     private bool LunarEligible(Runtime core,int slot,Session token,long epoch) =>
         _tokens.TryGetValue(slot,out var current)&&current==token&&
         _lifeEpoch.TryGetValue(token,out long life)&&life==epoch&&
@@ -1115,7 +1147,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             expectedEpoch:_lifeEpoch.GetValueOrDefault(token,-1));
     }
 
-    private static void BloodStatus(TSPlayer p,ProfileView view,Rules rules)
+    private void BloodStatus(TSPlayer p,ProfileView view,Rules rules)
     {
         if(view.Saved is not { } profile || profile.State.Race!="vampiro") return;
         string stage=RacialPassives.Stage(profile.State,rules);
@@ -1124,6 +1156,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         p.SendInfoMessage($"Sangre {profile.State.Blood}/100 | etapa {stage} | {clock}{(profile.State.Blood==0?" | drenaje suspendido":"")}");
         var lunar=LunarHeritage.Calculate(profile.State.Evolution.LunarNights,LunarEvent.None);
         p.SendInfoMessage($"Herencia Lunar | {profile.State.Evolution.LunarNights} noches | daño +{lunar.Damage:F2}% | absorción +{lunar.DrainBps/100:F3} pp | regeneración x{lunar.Regeneration:F3}");
+        p.SendInfoMessage($"Calendario | mundo {(Main.dayTime?"día":"noche")} | anocheceres con sesión vampira conectada | lunas de sangre completas {profile.State.Evolution.BloodMoons}");
         p.SendInfoMessage($"Defensa teórica +{lunar.DefenseFlat:F3} | resistencia teórica {lunar.Resistance:F3}% | cupo {RacialPassives.HealingCap(profile.State,rules)} HP/s | protección racial progresiva en PvE no letal.");
     }
 
@@ -1303,7 +1336,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.7-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.8-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

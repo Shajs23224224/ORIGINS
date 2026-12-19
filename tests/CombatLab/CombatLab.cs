@@ -35,6 +35,14 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
             var first=TShock.Players.FirstOrDefault(p=>p is { IsLoggedIn:true,Active:true } && p.Name==request.First);
             var last=TShock.Players.FirstOrDefault(p=>p is { IsLoggedIn:true,Active:true } && p.Name==request.Last);
             if(first==null || last==null) throw new InvalidOperationException("Jugadores de laboratorio ausentes.");
+            if(request.Mode is "calendar-dawn" or "calendar-dusk" or "calendar-blood")
+            {
+                Main.dayTime=request.Mode=="calendar-dawn";
+                Main.time=0;
+                Main.bloodMoon=request.Mode=="calendar-blood";
+                Console.WriteLine($"CALENDAR {request.Mode}");
+                return;
+            }
             if(request.Mode.StartsWith("hp",StringComparison.Ordinal))
             {
                 Main.dayTime=request.Mode!="hp-night";

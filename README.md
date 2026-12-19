@@ -112,3 +112,7 @@ Desde 0.12.3, la consola del servidor utiliza los mismos comandos sin barra. `or
 - `/origins owner ...` es una ruta equivalente.
 
 Se acepta la consola de TShock o una cuenta real autenticada con grupo efectivo y persistente exactamente `owner`. No se crea el grupo, no se conceden permisos, se rechazan `admin`, `superadmin`, comodines, herencia o grupo temporal por sí solo. El servidor debe configurar `owner` y restringir los permisos nativos de gestión de grupos a personas de confianza: ORIGINS no puede impedir que quien controla TShock/SQLite modifique la configuración externa. Los comandos administrativos ordinarios previamente existentes conservan `origins.admin`. Las mutaciones requieren modo active, perfil en línea, revisión válida y confirmación SQLite; se registran actor/objetivo/acción. No hay comandos de elevación, eliminación ni cambios de raza.
+
+
+### Antigüedad lunar (0.12.8-dev)
+La herencia acredita una noche en cada transición real de día a noche si la cuenta del vampiro está conectada con perfil cargado y modo active. Morir o desconectarse después del anochecer no elimina la noche ya acreditada. No se acredita dos veces durante la misma noche ni al entrar con una noche ya iniciada. Las lunas de sangre para Primordial conservan el requisito de permanecer conectado y vivo hasta el amanecer. /recurso muestra los contadores. Las mutaciones del calendario se confirman en SQLite con identificadores idempotentes antes de retirarse de la cola.
