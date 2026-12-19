@@ -25,6 +25,57 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
         Commands.ChatCommands.Add(_command);
         ServerApi.Hooks.GameUpdate.Register(this,Update);
     }
+    // Inspect the exact deployed server's native method bodies. This does not
+    // copy the game code. It verifies the flag constant at the send call.
+    private static int NativeDodgeFlag(string name)
+    {
+        var fields=typeof(System.Reflection.Emit.OpCodes).GetFields(System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Static);
+        var codes=fields.Where(f=>f.FieldType==typeof(System.Reflection.Emit.OpCode))
+            .Select(f=>(System.Reflection.Emit.OpCode)f.GetValue(null)!)
+            .GroupBy(o=>o.Value).ToDictionary(g=>g.Key,g=>g.First());
+        foreach(var method in typeof(Player).GetMethods(System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)
+            .Where(m=>m.Name.Contains(name,StringComparison.Ordinal)))
+        {
+            var il=method.GetMethodBody()?.GetILAsByteArray();
+            if(il==null) continue;
+            int packetAt=-1000,flag=0;
+            for(int i=0;i<il.Length;)
+            {
+                int at=i;
+                short key=il[i]==0xfe?unchecked((short)(0xfe00|il[i+1])):(short)il[i];
+                i+=il[at]==0xfe?2:1;
+                var op=codes[key];
+                int n=op.OperandType switch
+                {
+                    System.Reflection.Emit.OperandType.InlineNone=>0,
+                    System.Reflection.Emit.OperandType.ShortInlineI or System.Reflection.Emit.OperandType.ShortInlineBrTarget or System.Reflection.Emit.OperandType.ShortInlineVar=>1,
+                    System.Reflection.Emit.OperandType.InlineVar=>2,
+                    System.Reflection.Emit.OperandType.InlineI8 or System.Reflection.Emit.OperandType.InlineR=>8,
+                    System.Reflection.Emit.OperandType.InlineSwitch=>4+4*BitConverter.ToInt32(il,i),
+                    _=>4
+                };
+                if((op==System.Reflection.Emit.OpCodes.Ldc_I4_S&&il[i]==62)||
+                    (op==System.Reflection.Emit.OpCodes.Ldc_I4&&BitConverter.ToInt32(il,i)==62))
+                { packetAt=at;flag=0; }
+                if(op==System.Reflection.Emit.OpCodes.Ldc_R4&&at-packetAt<100)
+                {
+                    float value=BitConverter.ToSingle(il,i);
+                    if(value is 1f or 2f or 3f) flag=(int)value;
+                }
+                if((op==System.Reflection.Emit.OpCodes.Call||op==System.Reflection.Emit.OpCodes.Callvirt)&&at-packetAt<100&&flag>0)
+                {
+                    try
+                    {
+                        var callee=method.Module.ResolveMethod(BitConverter.ToInt32(il,i));
+                        if(callee?.DeclaringType?.Name=="NetMessage"&&callee.Name.Contains("SendData",StringComparison.Ordinal)) return flag;
+                    }
+                    catch(ArgumentException) { }
+                }
+                i+=n;
+            }
+        }
+        return 0;
+    }
     private void Handle(CommandArgs args)
     {
         if(args.Player.RealPlayer || args.Parameters.Count!=3) return;
@@ -44,6 +95,30 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 Main.time=0;
                 Main.bloodMoon=request.Mode=="calendar-blood";
                 Console.WriteLine($"CALENDAR {request.Mode}");
+                return;
+            }
+            if(request.Mode=="dodge-api")
+            {
+                foreach(var name in new[]{"ShadowDodge","NinjaDodge","BrainOfConfusionDodge"})
+                {
+                    var method=typeof(Player).GetMethod(name,System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance,null,Type.EmptyTypes,null);
+                    if(method==null) throw new InvalidOperationException("Método nativo ausente: "+name);
+                    int flag=NativeDodgeFlag(name);
+                    var actor=last.TPlayer;
+                    actor.immune=false;actor.immuneTime=0;Array.Clear(actor.hurtCooldowns);
+                    int before=actor.statLife;
+                    method.Invoke(actor,null);
+                    int frames=Math.Max(actor.immuneTime,actor.hurtCooldowns.Max());
+                    Console.WriteLine($"DODGE_API {name} FLAG {flag} FRAMES {frames} HP_UNCHANGED {before==actor.statLife}");
+                }
+                last.TPlayer.immune=false;last.TPlayer.immuneTime=0;Array.Clear(last.TPlayer.hurtCooldowns);
+                Console.WriteLine("DODGE_API END");
+                return;
+            }
+            if(request.Mode=="dodge-state")
+            {
+                var actor=last.TPlayer;
+                Console.WriteLine($"DODGE_STATE {actor.immuneTime} {actor.hurtCooldowns.Max()} HP {actor.statLife}");
                 return;
             }
             if(request.Mode.StartsWith("hp",StringComparison.Ordinal))

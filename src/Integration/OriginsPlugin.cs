@@ -179,10 +179,10 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private long _epoch;
     private sealed class HealthLife(long epoch)
     {
-        public bool PendingVampireDrain, PendingProtection, PendingNecrotic;
+        public bool PendingVampireDrain, PendingProtection;
         public double ProtectionFraction;
         public long NativeEnduranceUntil;
-        public long ProtectedHp, NecroticHp, NecroticDodges;
+        public long ProtectedHp;
         public long Hits,DrainHp,RecoveryHp,Uncertain;
         public double RecoveryFraction, KillFraction;
         public readonly long Epoch=epoch;
@@ -190,8 +190,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
         public readonly AbilityLife Abilities=new();
         public long SeenReport;
     }
-    private readonly record struct HurtEvidence(long Epoch,int Before,int Max,int RawLimit,long Serial,long At,bool NativeEndurance,bool Necrotic);
-    private readonly record struct ProtectionLoss(int Slot,long Epoch,int Hp,int Max,int Loss,long Serial,long At,bool NativeEndurance,bool Necrotic);
+    private readonly record struct HurtEvidence(long Epoch,int Before,int Max,int RawLimit,long Serial,long At,bool NativeEndurance);
+    private readonly record struct ProtectionLoss(int Slot,long Epoch,int Hp,int Max,int Loss,long Serial,long At,bool NativeEndurance);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,HurtEvidence> _hurtEvidence=new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,ProtectionLoss> _protectionLosses=new();
     private long _protectedHp;
@@ -210,9 +210,18 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private readonly Pulse _necroticPulse = new(200);
     // Account-scoped cooldown survives reconnect/death; the active window
     // belongs to exactly one living session and is not inherited.
-    private readonly record struct NecroticState(Session Token,long Epoch,NecroticWindow Window);
+    private readonly record struct NecroticState(Session Token,long Epoch,NecroticWindow Window,NecroticFallback Fallback);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long,NecroticState> _necrotic=new();
-    private long _necroticActivations,_necroticSent,_necroticConfirmed,_necroticHp;
+    private long _necroticActivations,_necroticShadow,_necroticNinja,_necroticBrain,_necroticNativeFrames,_necroticFallbackHits;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,(long Epoch,int Stage)> _necroticHits=new();
+    // Resolve the exact pinned native methods rather than copying Terraria code.
+    private static readonly System.Reflection.MethodInfo?[] NecroticNativeMethods =
+    [
+        null, FindNativeDodge("ShadowDodge"), FindNativeDodge("NinjaDodge"), FindNativeDodge("BrainOfConfusionDodge")
+    ];
+    private static System.Reflection.MethodInfo? FindNativeDodge(string name)=>
+        typeof(Player).GetMethod(name,System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|
+            System.Reflection.BindingFlags.NonPublic,null,Type.EmptyTypes,null);
     // Eligible demons are cached during the existing 500 ms profile refresh.
     // Check the actual liquid collision every game update, not a client biome flag.
     private readonly record struct LavaContact(int Slot,long Epoch,bool Touching,long Entries);
@@ -657,12 +666,37 @@ public sealed class OriginsPlugin : TerrariaPlugin
         }
     }
 
-    // Critical protection is innate (no permission, resource, night, gear or
-    // temporary skill slot). PvE only, like the existing combat passives.
-    // The client may reject buff 59 without the full armor. Try it only on
-    // activation; the independent hit-evidence bridge is the actual fallback.
+    // Native protection is attempted BEFORE future hits. The ward never
+    // writes HP, sends heal packets, blocks death, or changes equipment.
     private static bool CanNecrotic(TSPlayer p)=>CanInfernal(p)&&!p.TPlayer.hostile&&
         p.TPlayer.statLife>0&&p.TPlayer.statLife<=p.TPlayer.statLifeMax&&p.TPlayer.statLifeMax<=short.MaxValue;
+
+    private bool TryNativeNecrotic(TSPlayer p,NecroticFallback fallback)
+    {
+        bool frames=false;
+        var method=NecroticNativeMethods[fallback.Stage];
+        if(method!=null)
+        {
+            try
+            {
+                method.Invoke(p.TPlayer,null);
+                frames=p.TPlayer.immuneTime>0||p.TPlayer.hurtCooldowns.Any(t=>t>0);
+                if(frames) Interlocked.Increment(ref _necroticNativeFrames);
+            }
+            catch(Exception e) { Error("esquive nativo "+fallback.Name,e); }
+        }
+        // The actual client still decides local damage. Send the native
+        // event before possible contact, not after HP loss. Its receipt does
+        // NOT prove that the unmodified Android client granted immunity.
+        NetMessage.SendData(62,p.Index,-1,null,p.Index,(float)fallback.Flag);
+        switch(fallback.Stage)
+        {
+            case 1: Interlocked.Increment(ref _necroticShadow); break;
+            case 2: Interlocked.Increment(ref _necroticNinja); break;
+            case 3: Interlocked.Increment(ref _necroticBrain); break;
+        }
+        return frames;
+    }
 
     private void UpdateNecroticProtection(Runtime core,long now)
     {
@@ -677,46 +711,78 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 view.Session!=token||profile.State.Race!="no_muerto") continue;
             eligible.Add(token.AccountId);
             _necrotic.TryGetValue(token.AccountId,out var prior);
-            var window=prior.Token==token&&prior.Epoch==epoch?prior.Window:new NecroticWindow(0,prior.Window.Ready);
+            bool same=prior.Token==token&&prior.Epoch==epoch;
+            var window=same?prior.Window:new NecroticWindow(0,prior.Window.Ready);
             var next=window.Advance(now,true,p.TPlayer.statLife,p.TPlayer.statLifeMax);
             bool activation=next.Ready!=window.Ready;
-            _necrotic[token.AccountId]=new(token,epoch,next);
-            if(!activation) continue;
-            p.SetBuff(NecroticWindow.Buff,next.Ticks(now));
-            Interlocked.Increment(ref _necroticActivations);
-            p.SendSuccessMessage("Protección necrótica | esquive racial durante 30s.");
+            var fallback=same&&window.Until>now?prior.Fallback:NecroticFallback.Start(now);
+            if(next.Until<=now)
+            {
+                _necrotic[token.AccountId]=new(token,epoch,next,default);
+                _necroticHits.TryRemove(token,out _);
+                continue;
+            }
+            if(activation)
+            {
+                // Try holy protection only when no secondary method is in use.
+                // Renewing the window must not stack different dodge methods.
+                if(fallback.Stage==0) p.SetBuff(NecroticWindow.Buff,next.Ticks(now));
+                Interlocked.Increment(ref _necroticActivations);
+                p.SendSuccessMessage("Protección necrótica | ventana de esquive durante 30s.");
+            }
+            if(_necroticHits.TryRemove(token,out var hit)&&hit.Epoch==epoch&&hit.Stage==fallback.Stage)
+            {
+                fallback=fallback.Failed(now);
+                Interlocked.Increment(ref _necroticFallbackHits);
+            }
+            fallback=fallback.ObserveBuff(now,p.TPlayer.buffType.Contains(NecroticWindow.Buff));
+            if(fallback.Due(now))
+            {
+                bool frames=TryNativeNecrotic(p,fallback);
+                fallback=fallback.Sent(now);
+                if(!frames) fallback=fallback.Failed(now);
+            }
+            _necrotic[token.AccountId]=new(token,epoch,next,fallback);
         }
         foreach(var entry in _necrotic)
         {
             if(eligible.Contains(entry.Key)) continue;
+            _necroticHits.TryRemove(entry.Value.Token,out _);
             if(entry.Value.Window.Ready<=now) _necrotic.TryRemove(entry.Key,out _);
-            else _necrotic[entry.Key]=entry.Value with { Window=entry.Value.Window.Advance(now,false,0,0) };
+            else _necrotic[entry.Key]=entry.Value with { Window=entry.Value.Window.Advance(now,false,0,0),Fallback=default };
         }
     }
 
-    private bool NecroticActive(TSPlayer p,Session token,long epoch,long now)=>
-        CanNecrotic(p)&&_necrotic.TryGetValue(token.AccountId,out var status)&&
-        status.Token==token&&status.Epoch==epoch&&status.Window.Until>now;
+    private void NecroticDamageSignal(TSPlayer player,Session token,long epoch,long now)
+    {
+        if(!CanNecrotic(player)||!_necrotic.TryGetValue(token.AccountId,out var state)||
+            state.Token!=token||state.Epoch!=epoch||state.Window.Until<=now) return;
+        // A validated incoming damage message suggests that this method did
+        // not protect the client. Try the next method on a later game update;
+        // never undo the current hit or claim a confirmed client dodge.
+        _necroticHits[token]=(epoch,state.Fallback.Stage);
+    }
 
     private void ShowNecrotic(TSPlayer player,Session token)
     {
         long now=Environment.TickCount64;
-        string state="lista";
+        string state="lista",method="ninguno";
         long ready=0,until=0;
         if(_necrotic.TryGetValue(token.AccountId,out var entry))
         {
             ready=Math.Max(0,entry.Window.Ready-now);
             if(entry.Token==token&&entry.Epoch==_lifeEpoch.GetValueOrDefault(token,-1))
+            {
                 until=Math.Max(0,entry.Window.Until-now);
+                if(until>0) method=entry.Fallback.Name;
+            }
         }
         if(_core?.Config?.Mode!="active"||!CanNecrotic(player)) state="pausada";
         else if(until>0) state="activa";
         else if(ready>0) state="enfriamiento";
         player.SendInfoMessage($"Protección necrótica | {state} | restante {(until+999)/1000}s | recarga {(ready+999)/1000}s");
+        player.SendInfoMessage($"Método de esquive: {method} | prueba de inmunidad local pendiente del cliente.");
         player.SendInfoMessage($"Pasiva innata: esquive racial al {NecroticWindow.ThresholdPercent}% de vida o menos | 30s | renovación cada 15s si sigues al umbral | sin esencia.");
-        if(_health.TryGetValue(token,out var life)&&life.Epoch==_lifeEpoch.GetValueOrDefault(token,-1))
-            player.SendInfoMessage($"Esquives confirmados esta vida: {life.NecroticDodges} | HP restaurados: {life.NecroticHp}");
-        else player.SendInfoMessage("Esquives confirmados esta vida: 0 | HP restaurados: 0");
     }
 
     // The resistance attribute unlocks the single native Endurance buff at
@@ -764,6 +830,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         _damageReports.TryRemove(token,out _);
         _damageText.TryRemove(token,out _);
         _lavaContacts.TryRemove(token,out _);
+        _necroticHits.TryRemove(token,out _);
     }
 
     // TShock validates packet 117 first. Require a recently reported pre-hit HP,
@@ -777,26 +844,18 @@ public sealed class OriginsPlugin : TerrariaPlugin
         _protectionLosses.TryRemove(token,out _);
         if(args.Handled||args.ID!=p.Index||args.PVP||args.Damage<=0||args.Damage>5000||
             _core?.Config?.Mode!="active"||!_worldReady||
-            p.Account?.ID!=token.AccountId||!_lifeEpoch.TryGetValue(token,out long epoch)) return;
+            p.Account?.ID!=token.AccountId||!_lifeEpoch.TryGetValue(token,out long epoch)||
+            !HostileDamageSource(p.TPlayer,args.PlayerDeathReason,args.Damage)) return;
         long now=Environment.TickCount64;
-        bool necrotic=NecroticActive(p,token,epoch,now);
-        if(!necrotic&&!CanHeal(p)) return;
-        if(!HostileDamageSource(p.TPlayer,args.PlayerDeathReason,args.Damage)) return;
-        int before=p.TPlayer.statLife,max=p.TPlayer.statLifeMax;
-        long serial=Interlocked.Read(ref _reportSequence);
-        // The ward uses the accepted server HP at the validated hurt event.
-        // A client at steady HP need not send packet 16 every second.
-        // Keep the old stricter pre-report rule for ordinary resistance.
-        if(!necrotic)
-        {
-            if(!_hpReports.TryGetValue(token,out var pre)||pre.Epoch!=epoch||
-                now-pre.At>1000||pre.Hp!=before||pre.Max!=max) return;
-            serial=pre.Serial;
-        }
+        NecroticDamageSignal(p,token,epoch,now);
+        // Ordinary resistance remains unchanged; the necrotic ward does not
+        // request any healing, even when a client reports a failed dodge.
+        if(!CanHeal(p)||!_hpReports.TryGetValue(token,out var pre)||pre.Epoch!=epoch||
+            now-pre.At>1000||pre.Hp!=p.TPlayer.statLife||pre.Max!=p.TPlayer.statLifeMax) return;
         bool endurance=HasNativeEndurance(p.TPlayer)||
             (_health.TryGetValue(token,out var life)&&life.Epoch==epoch&&
                 now<System.Threading.Volatile.Read(ref life.NativeEnduranceUntil));
-        _hurtEvidence[token]=new(epoch,before,max,args.Damage*(args.Critical?2:1),serial,now,endurance,necrotic);
+        _hurtEvidence[token]=new(epoch,pre.Hp,pre.Max,args.Damage*(args.Critical?2:1),pre.Serial,now,endurance);
     }
 
     private static bool HostileDamageSource(Player player,Terraria.DataStructures.PlayerDeathReason reason,int damage)
@@ -837,7 +896,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(_hurtEvidence.TryRemove(token,out var hit)&&hit.Epoch==epoch&&report.Serial>hit.Serial&&
             _core?.Config?.Mode=="active"&&!p.TPlayer.hostile&&
             DamageProtection.Matches(hit.At,report.At,hit.Before,hit.Max,p.TPlayer.statLife,report.Hp,report.Max,hit.RawLimit))
-            _protectionLosses[token]=new(p.Index,epoch,report.Hp,report.Max,hit.Before-report.Hp,report.Serial,report.At,hit.NativeEndurance,hit.Necrotic);
+            _protectionLosses[token]=new(p.Index,epoch,report.Hp,report.Max,hit.Before-report.Hp,report.Serial,report.At,hit.NativeEndurance);
     }
 
     private static bool CanHeal(TSPlayer p) => p is { IsLoggedIn:true,RealPlayer:true,Active:true } &&
@@ -853,14 +912,13 @@ public sealed class OriginsPlugin : TerrariaPlugin
         return life.Epoch==epoch?life:null;
     }
 
-    private void SendHeal(TSPlayer p,HealthLife life,HealthSync.Request? request,bool vampireDrain=false,bool protection=false,bool necrotic=false)
+    private void SendHeal(TSPlayer p,HealthLife life,HealthSync.Request? request,bool vampireDrain=false,bool protection=false)
     {
         if(request is not { } r) return;
         life.PendingVampireDrain=vampireDrain;
         life.PendingProtection=protection;
-        life.PendingNecrotic=necrotic;
         var sync=life.Sync;
-        if(!(necrotic?CanNecrotic(p):CanHeal(p))||p.TPlayer.statLife!=r.Before||p.TPlayer.statLifeMax!=r.Max)
+        if(!CanHeal(p)||p.TPlayer.statLife!=r.Before||p.TPlayer.statLifeMax!=r.Max)
         { sync.Fail(); Interlocked.Increment(ref _healRejected); return; }
         try
         {
@@ -869,13 +927,6 @@ public sealed class OriginsPlugin : TerrariaPlugin
             life.SeenReport=Interlocked.Read(ref _reportSequence);
             p.Heal(r.Amount);
             Interlocked.Increment(ref _healSent);
-            if(necrotic)
-            {
-                Interlocked.Increment(ref _necroticSent);
-                // Packet 62, type 2: vanilla Shadow Dodge. It is only a visual/
-                // native dodge notification, never the proof of restored HP.
-                NetMessage.SendData(62,-1,-1,null,p.Index,2f);
-            }
         }
         catch(Exception e)
         { sync.Fail(); Interlocked.Increment(ref _healUnknown); Error("envío HP",e); }
@@ -925,13 +976,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var sync=life.Sync;
             if(sync.Blocked)
             {
-                if((life.PendingNecrotic?CanNecrotic(p):CanHeal(p))&&_hpReports.TryGetValue(token,out var fresh)&&fresh.Epoch==epoch&&
+                if(CanHeal(p)&&_hpReports.TryGetValue(token,out var fresh)&&fresh.Epoch==epoch&&
                     fresh.Serial>life.SeenReport&&fresh.Hp==p.TPlayer.statLife&&fresh.Max==p.TPlayer.statLifeMax&&
-                    sync.Resync(fresh.Hp,fresh.Max))
-                { life.SeenReport=fresh.Serial; life.PendingNecrotic=false; }
+                    sync.Resync(fresh.Hp,fresh.Max)) life.SeenReport=fresh.Serial;
                 continue;
             }
-            if(!(life.PendingNecrotic?CanNecrotic(p):CanHeal(p)))
+            if(!CanHeal(p))
             {
                 sync.Pause();
                 sync.Fail(); Interlocked.Increment(ref _healUnknown);
@@ -947,21 +997,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 {
                     Interlocked.Increment(ref _healConfirmed);
                     Interlocked.Add(ref _hpConfirmed,pending.Amount);
-                    if(life.PendingNecrotic)
-                    {
-                        life.NecroticDodges++; life.NecroticHp+=pending.Amount;
-                        Interlocked.Increment(ref _necroticConfirmed); Interlocked.Add(ref _necroticHp,pending.Amount);
-                        var color=new Microsoft.Xna.Framework.Color(180,235,255);
-                        NetMessage.SendData(MessageID.CombatTextString,p.Index,-1,
-                            Terraria.Localization.NetworkText.FromLiteral("ORIGINS: ESQUIVE"),
-                            unchecked((int)color.PackedValue),p.TPlayer.Center.X,p.TPlayer.position.Y);
-                    }
-                    else if(life.PendingProtection)
+                    if(life.PendingProtection)
                     { life.ProtectedHp+=pending.Amount; Interlocked.Add(ref _protectedHp,pending.Amount); }
                     else if(life.PendingVampireDrain) life.DrainHp+=pending.Amount;
                     else life.RecoveryHp+=pending.Amount;
                     life.PendingProtection=false;
-                    life.PendingNecrotic=false;
                     if(life.PendingVampireDrain)
                     {
                         life.PendingVampireDrain=false;
@@ -974,7 +1014,6 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     life.Uncertain++;
                     Interlocked.Increment(ref _healUnknown);
                     sync.Resync(report.Hp,report.Max);
-                    life.PendingNecrotic=false;
                 }
             }
             if(sync.Expire(now)) { life.Uncertain++; Interlocked.Increment(ref _healUnknown); }
@@ -986,21 +1025,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var token=pair.Key; var loss=pair.Value;
             if(!_protectionLosses.TryRemove(pair)) continue;
             if(now-loss.At>DamageProtection.WindowMs||!_tokens.TryGetValue(loss.Slot,out var current)||current!=token||
-                Host.Players[loss.Slot] is not { } p||!(loss.Necrotic?CanNecrotic(p):CanHeal(p))||p.Account?.ID!=token.AccountId||
+                Host.Players[loss.Slot] is not { } p||!CanHeal(p)||p.Account?.ID!=token.AccountId||
                 p.TPlayer.statLife!=loss.Hp||p.TPlayer.statLifeMax!=loss.Max||
                 !_hpReports.TryGetValue(token,out var report)||report.Serial!=loss.Serial||
                 core.Profiles?.Inspect(loss.Slot,Identity(p)) is not { Error:false,Saved:{ } profile } view||
                 view.Session!=token||!Races.Known(profile.State.Race)||HealthFor(token,loss.Epoch) is not { } life||
                 life.Sync.Pending!=null||life.Sync.Blocked) continue;
-            if(loss.Necrotic)
-            {
-                // Confirmed loss occurred during the window. Do not also grant
-                // resistance compensation for this hit, and never resurrect.
-                if(profile.State.Race!="no_muerto") continue;
-                SendHeal(p,life,life.Sync.Dodge(Interlocked.Increment(ref _healthSequence),
-                    loss.Loss,loss.Hp,loss.Max,now),necrotic:true);
-                continue;
-            }
             var bonus=RacialEffects.Protection(profile.State,lunar);
             int amount=DamageProtection.Compensation(loss.Loss,p.TPlayer.statDefense,
                 Main.masterMode ? 1 : Main.expertMode ? .75 : .5,bonus,ref life.ProtectionFraction,
@@ -1668,7 +1698,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.15-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.16-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
@@ -1690,7 +1720,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     p.SendInfoMessage($"Sesiones {core.Profiles?.Count ?? 0} | entradas {core.Read(Signal.Login)} | logout {core.Read(Signal.Logout)} | salidas {core.Read(Signal.Leave)} | pulsos {core.Read(Signal.Pulse)}");
                     p.SendInfoMessage($"Señales | apariciones {core.Read(Signal.Spawn)} | muertes {core.Read(Signal.Death)} | golpes {core.Read(Signal.Strike)} | bajas NPC {core.Read(Signal.NpcKilled)} | errores {core.Read(Signal.Fault)}");
                     p.SendInfoMessage($"Combate validado {Interlocked.Read(ref _validHits)} | bajas verificadas {Interlocked.Read(ref _validKills)} | habilidades enviadas {Interlocked.Read(ref _buffs)} | cola rechazada {Interlocked.Read(ref _rewardRejected)}");
-                    p.SendInfoMessage($"Protección necrótica | activaciones {Interlocked.Read(ref _necroticActivations)} | esquives enviados {Interlocked.Read(ref _necroticSent)} | confirmados {Interlocked.Read(ref _necroticConfirmed)} | HP {Interlocked.Read(ref _necroticHp)}");
+                    p.SendInfoMessage($"Protección necrótica | activaciones {Interlocked.Read(ref _necroticActivations)} | Shadow {Interlocked.Read(ref _necroticShadow)} | Ninja {Interlocked.Read(ref _necroticNinja)} | Cerebro {Interlocked.Read(ref _necroticBrain)} | cuadros inmunes servidor {Interlocked.Read(ref _necroticNativeFrames)} | daño reportado {Interlocked.Read(ref _necroticFallbackHits)}");
                     p.SendInfoMessage($"Lava racial | entradas detectadas {Interlocked.Read(ref _lavaEntries)} | refuerzos {Interlocked.Read(ref _lavaReinforcements)}");
                     p.SendInfoMessage($"Daño ORIGINS | golpes aumentados {Interlocked.Read(ref _damageBoosted)} | NPC sincronizados {Interlocked.Read(ref _damageSynced)} | textos {Interlocked.Read(ref _damageTexts)}");
                     p.SendInfoMessage($"Curación enviada {Interlocked.Read(ref _healSent)} | sincronizadas {Interlocked.Read(ref _healConfirmed)} | HP {Interlocked.Read(ref _hpConfirmed)} | inciertas {Interlocked.Read(ref _healUnknown)} | rechazadas {Interlocked.Read(ref _healRejected)}");
@@ -1740,7 +1770,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 _subscriptions?.Dispose();
                 _subscriptions = null;
                 core?.Dispose();
-                _choices.Clear(); _evolutions.Clear(); _tokens.Clear(); _lifeEpoch.Clear(); _health.Clear(); _hpReports.Clear(); _hurtEvidence.Clear(); _protectionLosses.Clear(); _damageReports.Clear(); _damageSync.Clear(); _damageText.Clear(); _lavaContacts.Clear(); _necrotic.Clear();
+                _choices.Clear(); _evolutions.Clear(); _tokens.Clear(); _lifeEpoch.Clear(); _health.Clear(); _hpReports.Clear(); _hurtEvidence.Clear(); _protectionLosses.Clear(); _damageReports.Clear(); _damageSync.Clear(); _damageText.Clear(); _lavaContacts.Clear(); _necrotic.Clear(); _necroticHits.Clear();
                 while(_healHits.TryDequeue(out _)) {}
                 while(_completed.TryDequeue(out _)) {}
                 _worldReady = false;

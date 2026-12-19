@@ -131,3 +131,20 @@ internal readonly record struct NecroticWindow(long Until,long Ready)
     }
     public int Ticks(long now)=>Until<=now?0:(int)Math.Min(1800,((Until-now)*60+999)/1000);
 }
+
+// One fallback at a time, preemptively sent while the existing ward is live.
+// No client packet can prove that the owner applied native immunity.
+internal readonly record struct NecroticFallback(int Stage,long NextAt,bool Attempted)
+{
+    public const int BuffGraceMs=400;
+    public const int PulseMs=800;
+    public static NecroticFallback Start(long now)=>new(0,now+BuffGraceMs,false);
+    public int Flag=>Stage switch {1=>2,2=>1,3=>3,_=>0};
+    public string Name=>Stage switch {1=>"Shadow Dodge",2=>"Ninja Dodge",3=>"Cerebro de la Confusión",_=>"Protección sagrada"};
+    public NecroticFallback ObserveBuff(long now,bool present)=>
+        Stage==0&&!present&&now>=NextAt?new(1,now,false):this;
+    public bool Due(long now)=>Stage>0&&now>=NextAt;
+    public NecroticFallback Sent(long now)=>this with { NextAt=now+PulseMs,Attempted=true };
+    public NecroticFallback Failed(long now)=>
+        Stage<3&&(Stage==0||Attempted)?new(Stage+1,Stage==0?now:Math.Max(now,NextAt),false):this;
+}
