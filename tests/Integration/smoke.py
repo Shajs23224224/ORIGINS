@@ -161,7 +161,7 @@ def run(lab, number, clients):
         check(server.returncode==0 and "Cierre completado" in read(),f"cierre {number} con descarga de Origins")
         check("Exception" not in read(),f"sin excepciones sin controlar en arranque {number}")
 
-def smoke(lab):
+def smoke(lab,protection_test=False):
     source=Path(os.environ["TSHOCK_DIR"]).resolve()
     dll=Path(__file__).resolve().parents[2]/"src/bin/Release/net9.0/Origins.dll"
     print("SHA-256",hashlib.sha256(dll.read_bytes()).hexdigest(),flush=True)
@@ -200,6 +200,50 @@ def smoke(lab):
     def account(name):
         with sqlite3.connect(data/"tshock.sqlite") as con:
             return con.execute("SELECT ID FROM Users WHERE Username=?",(name,)).fetchone()[0]
+    if protection_test:
+        lab_project=Path(__file__).resolve().parents[1]/"CombatLab/CombatLab.csproj"
+        subprocess.run(["dotnet","build",str(lab_project),"-c","Release","-m:1",
+                        "-p:UseSharedCompilation=false","-p:RestorePackagesWithLockFile=false"],check=True)
+        shutil.copy2(lab_project.parent/"bin/Release/net9.0/Origins.CombatLab.dll",plugins/"Origins.CombatLab.dll")
+        with run(lab,1,clients) as (cmd,connect):
+            cmd("!group addperm default origins.skill","Group default has been modified successfully")
+            with connect("Resistencia7") as vamp:
+                name="Resistencia7"
+                prefix="!originslab "+name+" "+name+" "
+                cmd(prefix+"hp","HP "+name)
+                vamp.command("/raza elegir vampiro")
+                vamp.until("Usa /raza confirmar")
+                vamp.command("/raza confirmar")
+                vamp.until("Raza confirmada: vampiro")
+                cmd("!originsowner puntos "+name+" 7","OWNER confirmado: puntos")
+                vamp.command("/atributos asignar resistencia 7")
+                vamp.until("Atributo asignado: resistencia")
+                vamp.command("/atributos lista")
+                vamp.until("Defensa racial +1.750")
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,80,100))
+                time.sleep(.3)
+                cmd(prefix+"hp","HP "+name+" 80/100")
+                npc_log=cmd(prefix+"protection-npc",r"PROTECT_NPC [0-9]+ daño 20")
+                npc=int(re.search(r"PROTECT_NPC (\d+)",npc_log).group(1))
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,80,100))
+                # Packet 117, player, source flags NPC, index, raw damage, direction,
+                # PvP/critical flags and immunity group. TShock processes the real Hurt.
+                vamp.send(117,struct.pack("<BBhhBBB",vamp.slot,2,npc,20,1,0,255))
+                time.sleep(.15)
+                hit_log=cmd(prefix+"hp","HP "+name+" [0-9]+/100")
+                hp=int(re.search("HP "+name+r" (\d+)/100",hit_log).group(1))
+                check(60<=hp<80,"TShock aplica golpe PvE en el motor antes de compensar")
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,hp,100))
+                packet=vamp.waitpacket(66)
+                slot,amount=struct.unpack("<Bh",packet[:3])
+                check(slot==vamp.slot and amount==1,"Resistencia 7: compensación de +1 HP sin Piel de hierro")
+                vamp.send(16,struct.pack("<Bhh",vamp.slot,hp+amount,100))
+                time.sleep(.35)
+                cmd(prefix+"hp",f"HP {name} {hp+amount}/100")
+                vamp.command("/atributos lista")
+                vamp.until("HP protegidos confirmados esta vida: 1")
+                check(True,"Resistencia: protección confirmada sin acreditar absorción")
+        return
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
@@ -661,11 +705,10 @@ def smoke(lab):
                         player.until("Vampiro adulto")
                         player.command("/perfil")
                         player.until("Herencia Lunar | 250 noches")
-                        # Paquetes nativos Ironskin (5) y Endurance (114); el cliente de protocolo no simula sus stats.
-                        deadline=time.monotonic()+10
-                        while not {5,114}.issubset(player.buff_ids) and time.monotonic()<deadline:
-                            player.read()
-                        check({5,114}.issubset(player.buff_ids),"Herencia Lunar envía protección nativa a vampiro antiguo")
+                        player.until("protección racial progresiva")
+                        player.command("/atributos lista")
+                        player.until("Defensa racial +")
+                        check(not ({5,114}&player.buff_ids),"Herencia Lunar conserva defensa y resistencia sin añadir buffs de umbral")
                         player.command("/especializacion confirmar sanguineo")
                         player.until("Especialización confirmada")
                         player.command("/especializacion confirmar noble")
@@ -844,46 +887,12 @@ def smoke(lab):
             vamp.command("/recurso")
             vamp.until("cada 1.563s")
             check(True,"Vitalidad: intervalo preciso visible para el jugador")
-        with connect("Resistencia7") as vamp:
-            name="Resistencia7"
-            prefix="!originslab "+name+" "+name+" "
-            cmd(prefix+"hp","HP "+name)
-            vamp.command("/raza elegir vampiro")
-            vamp.until("Usa /raza confirmar")
-            vamp.command("/raza confirmar")
-            vamp.until("Raza confirmada: vampiro")
-            cmd("!originsowner puntos "+name+" 7","OWNER confirmado: puntos")
-            vamp.command("/atributos asignar resistencia 7")
-            vamp.until("Atributo asignado: resistencia")
-            vamp.command("/atributos lista")
-            vamp.until("Defensa racial +1.750")
-            vamp.send(16,struct.pack("<Bhh",vamp.slot,80,100))
-            time.sleep(.3)
-            cmd(prefix+"hp","HP "+name+" 80/100")
-            npc_log=cmd(prefix+"protection-npc",r"PROTECT_NPC [0-9]+ daño 20")
-            npc=int(re.search(r"PROTECT_NPC (\d+)",npc_log).group(1))
-            vamp.send(16,struct.pack("<Bhh",vamp.slot,80,100))
-            # Packet 117, player, source flags NPC, index, raw damage, direction,
-            # PvP/critical flags and immunity group. TShock processes the real Hurt.
-            vamp.send(117,struct.pack("<BBhhBBB",vamp.slot,2,npc,20,1,0,255))
-            time.sleep(.15)
-            hit_log=cmd(prefix+"hp","HP "+name+" [0-9]+/100")
-            hp=int(re.search("HP "+name+r" (\d+)/100",hit_log).group(1))
-            check(60<=hp<80,"TShock aplica golpe PvE en el motor antes de compensar")
-            vamp.send(16,struct.pack("<Bhh",vamp.slot,hp,100))
-            packet=vamp.waitpacket(66)
-            slot,amount=struct.unpack("<Bh",packet[:3])
-            check(slot==vamp.slot and amount==1,"Resistencia 7: compensación de +1 HP sin Piel de hierro")
-            vamp.send(16,struct.pack("<Bhh",vamp.slot,hp+amount,100))
-            time.sleep(.35)
-            cmd(prefix+"hp",f"HP {name} {hp+amount}/100")
-            vamp.command("/atributos lista")
-            vamp.until("HP protegidos confirmados esta vida: 1")
-            check(True,"Resistencia: protección confirmada sin acreditar absorción")
     check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[] and sql("pragma user_version")==[(8,)],
           "fase 12: integridad v8 tras combate multijugador y evoluciones")
 
 if __name__=="__main__":
+    with tempfile.TemporaryDirectory(prefix="defense-") as tmp:
+        smoke(Path(tmp),True)
     with tempfile.TemporaryDirectory(prefix="origins-") as tmp:
         smoke(Path(tmp))
     print("RESULTADO | Integración aprobada")
