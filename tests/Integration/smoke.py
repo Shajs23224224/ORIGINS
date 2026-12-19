@@ -145,7 +145,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.9.0.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.0.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -202,13 +202,13 @@ def smoke(lab):
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.9.0-dev .*observe")
+        cmd("estado","ORIGINS 0.12.0-dev .*observe")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.9.0-dev")
+            one.until("ORIGINS 0.12.0-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -245,7 +245,7 @@ def smoke(lab):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.9.0-dev")
+                    one.until("ORIGINS 0.12.0-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -264,7 +264,7 @@ def smoke(lab):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.9.0-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.0-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -682,8 +682,34 @@ def smoke(lab):
                 secret.until("Evolución confirmada: slime_primigenio")
                 check(sql("select evolution_branch from progress where account_id=?",(secret_id,))==[(5,)],
                       "rama secreta Slime con hitos cumplidos")
+            # Fase 12: ocupación completa del laboratorio real (cuatro clientes).
+            # Alternar el atacante final sin atribuir XP/contadores a observadores ni primer atacante.
+            with connect("OrigenRaza0") as human, connect("OrigenRaza1") as vampire, connect("OrigenRaza2") as demon:
+                names=["OriginsCuatro","OrigenRaza0","OrigenRaza1","OrigenRaza2"]
+                ids=[account(name) for name in names]
+                check(len({anchor.slot,human.slot,vampire.slot,demon.slot})==4,"fase 12: cuatro clientes autenticados simultáneos")
+                cmd("diagnostico",r"Sesiones 4 .*")
+                def counters():
+                    return {aid:sql("select xp,kills_total from profile join progress using(account_id) where account_id=?",(aid,))[0] for aid in ids}
+                expected=counters()
+                for i in (1,2,3,1,2,3):
+                    first=names[(i+1)%4];last=names[i];old=expected[ids[i]]
+                    cmd(f"!originslab {first} {last} xp-strong",r"caso xp-strong HP .*finalizado")
+                    deadline=time.monotonic()+5
+                    actual=counters()
+                    while actual[ids[i]][1]==old[1] and time.monotonic()<deadline:
+                        time.sleep(.1)
+                        actual=counters()
+                    check(actual[ids[i]][0]>old[0] and actual[ids[i]][1]==old[1]+1,
+                          "fase 12: recompensa exclusiva del atacante final "+last)
+                    check(all(actual[aid]==expected[aid] for aid in ids if aid!=ids[i]),
+                          "fase 12: tres cuentas concurrentes sin crédito cruzado")
+                    expected=actual
+                result=cmd("diagnostico",r"Rendimiento Origins .*")
+                check(re.search(r"Rendimiento Origins .*ticks [1-9][0-9]*",result)!=None,
+                      "fase 12: telemetría de actualización y colas observable")
     check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[] and sql("pragma user_version")==[(8,)],
-          "fase 9: integridad v8, XP y evoluciones de las diez razas")
+          "fase 12: integridad v8 tras combate multijugador y evoluciones")
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory(prefix="origins-") as tmp:

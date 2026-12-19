@@ -56,6 +56,58 @@ static object? Sql(string folder, string sql)
 var json = Resource.Read("vampiro.json");
 var rules = Rules.Parse(json);
 
+Test("Fase 12: cohorte lunar excluye muerte, reconexión y llegada tardía", () =>
+{
+    var cohort=new NightAttendance();
+    var a=new Session(1,1); var b=new Session(2,2); var c=new Session(3,3);
+    cohort.Add(0,a,10); cohort.Add(1,b,20); cohort.Add(2,c,30);
+    var active=new Dictionary<int,(Session Token,long Epoch)>
+        { [0]=(a,10), [1]=(b,21), [2]=(new Session(3,4),30), [3]=(new Session(4,5),40) };
+    cohort.Prune(active,static (sessions,slot,token,epoch)=>sessions.TryGetValue(slot,out var value)&&value==(token,epoch));
+    Assert(cohort.Count==1&&cohort.Completed().Single()==a);
+    cohort.Clear(); Assert(cohort.Count==0);
+});
+Test("Fase 12: métricas de actualización y umbral de 60 Hz", () =>
+{
+    var metrics=new UpdateMetrics();
+    Assert(metrics.Snapshot()==(0L,0d,0d,0L));
+    long hz=System.Diagnostics.Stopwatch.Frequency;
+    metrics.Record(0); metrics.Record(hz/10);
+    var stats=metrics.Snapshot();
+    Assert(stats.Samples==2&&stats.OverBudget==1&&Math.Abs(stats.MeanMs-50)<.01&&Math.Abs(stats.PeakMs-100)<.01);
+});
+Test("Fase 12: 64 sesiones concurrentes, 256 recompensas aisladas", () =>
+{
+    var folder=Db();
+    using var engine=new PlayerProfiles(new ProfileStore(folder),_=>{});
+    var accounts=Enumerable.Range(0,64).Select(i=>Player(1000+i).Owner).ToArray();
+    var tokens=new Session[64];
+    var races=Races.All.Keys.OrderBy(x=>x).ToArray();
+    Parallel.For(0,64,i=>tokens[i]=engine.Track(i,accounts[i],true)!.Value);
+    DrainQueue(engine);
+    Parallel.For(0,64,i=>
+    {
+        var current=engine.Inspect(i,accounts[i])!.Value.Saved!;
+        var result=engine.ApplyAsync(i,tokens[i],Races.Choose(current,races[i%races.Length],true,rules,1000)).GetAwaiter().GetResult();
+        Assert(result.Result==Commit.Saved);
+    });
+    Parallel.For(0,64,i=>
+    {
+        for(int hit=0;hit<4;hit++) Assert(engine.QueueChange(i,tokens[i],current=>RacialSkills.Reward(current,rules,1,false)));
+    });
+    DrainQueue(engine);
+    for(int i=0;i<64;i++)
+    {
+        var state=engine.Inspect(i,accounts[i])!.Value.Saved!.State;
+        Assert(state.Race==races[i%races.Length]&&state.Evolution.Kills==4&&state.Xp>0);
+    }
+    Assert(engine.Failures==0&&engine.Count==64);
+    engine.Close(0);
+    var next=engine.Track(0,accounts[0],true)!.Value;
+    Assert(next!=tokens[0]&&!engine.QueueChange(0,tokens[0],current=>RacialSkills.Reward(current,rules,1,false)));
+    DrainQueue(engine);
+    Assert(engine.Inspect(0,accounts[0])!.Value.Saved!.State.Evolution.Kills==4);
+});
 Test("Genética: siete calidades originales y aislamiento de penalizaciones", () =>
 {
     int[] expected=[9000,10000,10500,11000,11500,12000,12500];

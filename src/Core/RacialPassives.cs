@@ -60,10 +60,16 @@ internal static class RacialPassives
     public static (double Hp,int Seconds) RecoveryExact(Progress p,Rules rules,bool day,bool forest,bool active,LunarEvent lunar=LunarEvent.None)
     {
         if(RacialSkills.Resource(p)<=0) return default;
+        if(p.Race=="vampiro")
+        {
+            var bonusLunar=LunarHeritage.Calculate(p.Evolution.LunarNights,lunar);
+            return !day||bonusLunar.IgnoreSun
+                ?(GeneticsEngine.Advantage(rules.Night.Heal,(GeneticQuality)p.Evolution.GeneticQuality)*bonusLunar.Regeneration,rules.Night.PeriodSeconds)
+                :default;
+        }
         int bonus=AbilityCatalog.PassiveBonus(p);
         return p.Race switch
         {
-            "vampiro" when !day||LunarHeritage.Calculate(p.Evolution.LunarNights,lunar).IgnoreSun=>(GeneticsEngine.Advantage(rules.Night.Heal,(GeneticQuality)p.Evolution.GeneticQuality)*LunarHeritage.Calculate(p.Evolution.LunarNights,lunar).Regeneration,rules.Night.PeriodSeconds),
             "angel" when day=>(GeneticsEngine.Advantage((active?2:1)+bonus,(GeneticQuality)p.Evolution.GeneticQuality),5),
             "elfo" when forest=>(GeneticsEngine.Advantage((active?2:1)+bonus,(GeneticQuality)p.Evolution.GeneticQuality),6),
             "no_muerto" when !day=>(GeneticsEngine.Advantage((active?2:1)+bonus,(GeneticQuality)p.Evolution.GeneticQuality),6),

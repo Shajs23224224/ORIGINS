@@ -1,4 +1,4 @@
-# ORIGINS 0.9.0-dev · Fases 4–9
+# ORIGINS 0.12.0-dev · Fase 12 en validación
 
 **Cada cuenta registrada tiene su propia ficha.** El primer inicio de sesión crea un perfil de nivel 1, con raza «Sin elegir», sin XP, sangre, Determinación, puntos ni habilidades. Las siguientes conexiones recuperan el perfil por la cuenta de TShock. Se contabilizan visitas, tiempo conectado y tiempo con vida. La elección y progresión racial están disponibles; la curación personalizada permanece en observación.
 
@@ -6,7 +6,7 @@
 
 1. Confirma la versión de TShock. La prueba se hizo en Linux x64 con TShock 6.2.1 para Terraria 1.4.5.8, TerrariaAPI 2.1, OTAPI 3.3.14 y .NET 9.
 2. Detén el servidor. Si ya usas Origins, guarda una copia de la DLL anterior y de la carpeta de datos. Reemplaza únicamente la DLL de Origins en `ServerPlugins`. Usa la del ZIP o la descarga individual, nunca ambas. Conserva `TShockAPI.dll` y los demás complementos.
-3. Inicia TShock. El registro debe mostrar `[Origins] Perfiles activos | SQLite v5`. En consola ejecuta `origins diagnostico`. Si quieres que cada personaje empiece de cero, comprueba que indique `SSC activo`. Origins respeta la configuración de TShock, incluidos los permisos de excepción de SSC.
+3. Inicia TShock. El registro debe mostrar `[Origins] Perfiles activos | SQLite v8`. En consola ejecuta `origins diagnostico`. Si quieres que cada personaje empiece de cero, comprueba que indique `SSC activo`. Origins respeta la configuración de TShock, incluidos los permisos de excepción de SSC.
 4. Entra al mundo, inicia sesión en TShock y escribe `/perfil`. Si ya había un comando con ese nombre, usa `/origins perfil`. Si acabas de entrar y ves «Perfil en carga», repite la consulta tras unos instantes.
 5. Sal y vuelve a entrar con la misma cuenta. Las visitas deben aumentar en una unidad y el tiempo total debe conservarse. Un reinicio ordenado también guarda las sesiones abiertas.
 
@@ -27,7 +27,7 @@ La consola usa los mismos comandos sin la barra, excepto el perfil personal que 
 
 ## Dónde se guarda el progreso
 
-- `tshock/Origins/perfiles.sqlite` contiene las fichas de la fase 3. Si configuraste `-configpath`, busca la carpeta Origins dentro de esa ruta.
+- `tshock/Origins/perfiles.sqlite` contiene las fichas persistentes del esquema v8. Si configuraste `-configpath`, busca la carpeta Origins dentro de esa ruta.
 - `tshock/Origins/observacion.sqlite` se deja intacta para que las pruebas de la fase 2 permanezcan aisladas. Esa versión no guardaba progreso real.
 - `tshock/Origins/vampiro.json` conserva los parámetros previos de la simulación. El modo `observe` se refiere a la curación personalizada; selección, progresión y habilidades nativas tienen su propia lógica y permisos.
 - No se almacenan contraseñas, IP, UUID del dispositivo, inventarios ni nombres de personajes en la base de Origins. Se emplean el ID de cuenta y el dato de registro que proporciona TShock. Usa una base por instancia y conserva su correspondencia con la base de usuarios. Si el registro difiere, el perfil se aísla. Un registro ausente en cuentas antiguas reduce la capacidad de detectar IDs reutilizados.
@@ -42,7 +42,7 @@ Para respaldar, detén el servidor de manera ordenada y conserva la carpeta de d
 
 ## Desarrollo y pruebas
 
-Los componentes principales son `src/Core/PlayerProfiles.cs` para coordinar sesiones y escrituras, `src/Data/ProfileStore.cs` para transacciones, `src/Integration/OriginsPlugin.cs` para TShock y `db/003.sql` y `db/004.sql` para las migraciones. La siguiente fase puede enviar cambios inmutables mediante `ApplyAsync` usando la sesión y revisión actuales. El resultado se debe comprobar antes de anunciar éxito y solo debe responderse al dueño de esa generación de sesión.
+Los componentes principales son `src/Core/PlayerProfiles.cs` para coordinar sesiones y escrituras, `src/Data/ProfileStore.cs` para transacciones, `src/Integration/OriginsPlugin.cs` para TShock y `db/001.sql` a `db/008.sql` para las migraciones. La siguiente fase puede enviar cambios inmutables mediante `ApplyAsync` usando la sesión y revisión actuales. El resultado se debe comprobar antes de anunciar éxito y solo debe responderse al dueño de esa generación de sesión.
 
 Para compilar, extrae [TShock 6.2.1](https://github.com/Pryaxis/TShock/releases/tag/v6.2.1) fuera del proyecto. En Linux extrae también el TAR. Usa el SDK .NET 9 y define `TSHOCK_DIR` con el directorio que contiene `bin` y `ServerPlugins`. Ejecuta desde la raíz del código.
 
@@ -86,3 +86,7 @@ SQLite v4 se conserva; las transformaciones requieren modo active.
 [Experiencia, rangos, evoluciones y misiones](docs/FASE-9-EXPERIENCIA-EVOLUCIONES.md).
 SQLite v5 conserva la ficha y añade contadores de progreso verificado.
 Respalda la carpeta de datos antes de sustituir la DLL. /xp, /evolucion, /misiones.
+
+## ORIGINS 0.12.0-dev (fase 12, candidata)
+
+La fase final del plan inicial corresponde a optimización y ensayos multijugador. Consulta [alcance, auditoría y criterio de cierre](docs/FASE-12-MULTIJUGADOR.md). `origins diagnostico` incluye tiempo de actualización propio, pico, muestras por encima de 16,7 ms y colas. SQLite v8 permanece intacto. La Herencia Lunar utiliza los [límites y protección nativa documentados](docs/AUDITORIA-HERENCIA-LUNAR.md). No confundir una ejecución exitosa de CI con la validación gráfica PC/Android ni con una implementación exacta de todas las estadísticas personalizadas.

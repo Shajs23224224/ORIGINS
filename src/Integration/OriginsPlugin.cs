@@ -22,7 +22,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private readonly RaceChoices _choices = new();
     private readonly EvolutionChoices _evolutions = new();
     private readonly Dictionary<long,long> _pendingDrain=new();
-    private readonly HashSet<Session> _nightParticipants=new();
+    private readonly NightAttendance _nightParticipants=new();
     private readonly Dictionary<long,(long Nights,int Blood)> _pendingNights=new();
     private bool? _lunarDay;
     private bool _bloodNight;
@@ -41,16 +41,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
     {
         bool day=Main.dayTime;
         if(core.Config?.Mode!="active") { _lunarDay=null; _nightParticipants.Clear(); return; }
-        var eligible=new HashSet<Session>();
-        foreach(var pair in _tokens)
-            if(Host.Players[pair.Key] is { IsLoggedIn:true,Active:true } p &&
-                CanProgress(p) && core.Profiles?.Inspect(pair.Key,Identity(p)) is
-                { Error:false,Saved:{ } profile } view && view.Session==pair.Value &&
-                profile.State.Race=="vampiro") eligible.Add(pair.Value);
         if(_lunarDay==true&&!day)
         {
             _nightParticipants.Clear();
-            _nightParticipants.UnionWith(eligible);
+            foreach(var pair in _tokens)
+                if(_lifeEpoch.TryGetValue(pair.Value,out long epoch)&&LunarEligible(core,pair.Key,pair.Value,epoch))
+                    _nightParticipants.Add(pair.Key,pair.Value,epoch);
             if(_calendar!=null)
             {
                 try
@@ -76,14 +72,16 @@ public sealed class OriginsPlugin : TerrariaPlugin
         }
         else if(_lunarDay==false)
         {
-            _nightParticipants.IntersectWith(eligible);
+            _nightParticipants.Prune((Plugin:this,Core:core),
+                static (ctx,slot,token,epoch)=>ctx.Plugin.LunarEligible(ctx.Core,slot,token,epoch));
             if(!day) _bloodNight|=Main.bloodMoon;
             else
             {
-                foreach(var token in _nightParticipants)
+                foreach(var token in _nightParticipants.Completed())
                 {
                     var old=_pendingNights.GetValueOrDefault(token.AccountId);
-                    _pendingNights[token.AccountId]=(old.Nights+1,old.Blood+(_bloodNight?1:0));
+                    _pendingNights[token.AccountId]=(old.Nights==long.MaxValue?old.Nights:old.Nights+1,
+                        _bloodNight&&old.Blood<int.MaxValue?old.Blood+1:old.Blood);
                 }
                 _nightParticipants.Clear();
                 _crimson=false; if(_seasonalHalloween) Main.halloween=_previousHalloween; _seasonalHalloween=false;
@@ -91,6 +89,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             }
         }
         _lunarDay=day;
+        if(_pendingNights.Count==0) return;
         foreach(var pair in _tokens)
         {
             if(!_pendingNights.TryGetValue(pair.Value.AccountId,out var count)) continue;
@@ -98,6 +97,13 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 _pendingNights.Remove(pair.Value.AccountId);
         }
     }
+    private bool LunarEligible(Runtime core,int slot,Session token,long epoch) =>
+        _tokens.TryGetValue(slot,out var current)&&current==token&&
+        _lifeEpoch.TryGetValue(token,out long life)&&life==epoch&&
+        Host.Players[slot] is { IsLoggedIn:true,Active:true, Account:not null } p&&
+        CanProgress(p)&&core.Profiles?.Inspect(slot,Identity(p)) is
+        { Error:false,Saved:{ } profile } view&&view.Session==token&&profile.State.Race=="vampiro";
+
     private readonly TwinLedger _twins=new();
     private readonly CombatLedger _combat = new();
     private readonly object _combatGate = new();
@@ -255,11 +261,18 @@ public sealed class OriginsPlugin : TerrariaPlugin
         Info($"Mundo preparado | SSC {(_ssc ? "activo" : "inactivo")}.");
     }
 
+    private readonly UpdateMetrics _updates=new();
     private void Update(EventArgs args)
+    {
+        long start=System.Diagnostics.Stopwatch.GetTimestamp();
+        try { UpdateCore(); }
+        finally { _updates.Record(System.Diagnostics.Stopwatch.GetTimestamp()-start); }
+    }
+    private void UpdateCore()
     {
         var core = _core;
         if (core?.Config == null || !_worldReady) return;
-        while (_completed.TryDequeue(out var finish))
+        for(int i=0;i<128&&_completed.TryDequeue(out var finish);i++)
             try { finish(); } catch(Exception e) { core.Mark(Signal.Fault); Error("resultado racial",e); }
         LunarUpdate(core);
         core.Profiles?.SetBloodEnabled(core.Config.Mode=="active" && !LunarHeritage.Calculate(0,CurrentLunarEvent()).SuspendBlood);
@@ -499,6 +512,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     // Retain confirmed credit when the profile writer refuses admission.
     private void FlushDrain(Runtime core)
     {
+        if(_pendingDrain.Count==0) return;
         foreach(var pair in _tokens)
         {
             if(!_pendingDrain.TryGetValue(pair.Value.AccountId,out long total)||total<=0) continue;
@@ -525,25 +539,23 @@ public sealed class OriginsPlugin : TerrariaPlugin
             return;
         }
         long now=Environment.TickCount64;
+        bool day=Main.dayTime;
+        var lunar=CurrentLunarEvent();
         // Primero confirmar o caducar envíos anteriores; nunca confirmar solo por
         // haber enviado un paquete. Un resultado ambiguo bloquea esta vida.
         foreach(var pair in _tokens)
         {
             if(Host.Players[pair.Key] is not { } p||p.Account==null||p.Account.ID!=pair.Value.AccountId) continue;
             var token=pair.Value;
-            if(!_lifeEpoch.TryGetValue(token,out long epoch)) continue;
+            if(!_lifeEpoch.TryGetValue(token,out long epoch)||
+                !_health.TryGetValue(token,out var life)||life.Epoch!=epoch||life.Sync.Pending==null) continue;
+            var sync=life.Sync;
             if(!CanHeal(p))
             {
-                if(_health.TryGetValue(token,out var unusable))
-                {
-                    unusable.Sync.Pause();
-                    if(unusable.Sync.Pending!=null) { unusable.Sync.Fail(); Interlocked.Increment(ref _healUnknown); }
-                }
+                sync.Pause();
+                sync.Fail(); Interlocked.Increment(ref _healUnknown);
                 continue;
             }
-            var life=HealthFor(token,epoch);
-            if(life==null) continue;
-            var sync=life.Sync;
             if(sync.Pending is { } pending&&_hpReports.TryGetValue(token,out var report)&&
                 report.Epoch==epoch&&report.Serial>life.SeenReport&&report.At>=pending.At&&
                 p.TPlayer.statLife==report.Hp&&p.TPlayer.statLifeMax==report.Max)
@@ -576,8 +588,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var sync=life.Sync;
             if(view.BloodDue) { sync.Pause(); continue; }
             int hp=p.TPlayer.statLife,max=p.TPlayer.statLifeMax;
-            double rate=RacialPassives.RateExact(profile.State,rules,hp,max,Main.dayTime,sync.Active(now),CurrentLunarEvent());
-            double fixedExact=hit.Kill?RacialPassives.KillHealExact(profile.State,hit.Boss,Main.dayTime,hp,max):0;
+            double rate=RacialPassives.RateExact(profile.State,rules,hp,max,day,sync.Active(now),lunar);
+            double fixedExact=hit.Kill?RacialPassives.KillHealExact(profile.State,hit.Boss,day,hp,max):0;
             var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,RacialPassives.HealingCap(profile.State,rules),now);
             bool vampireDrain=request!=null&&profile.State.Race=="vampiro"&&rate>0;
             if(request==null&&fixedExact>0)
@@ -599,7 +611,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var sync=life.Sync;
             if(view.BloodDue) { sync.Pause(); continue; }
             // Jungle es una zona nativa; no se inventa un bioma del cliente.
-            var terms=RacialPassives.RecoveryExact(profile.State,rules,Main.dayTime,p.TPlayer.ZoneJungle,sync.Active(now),CurrentLunarEvent());
+            var terms=RacialPassives.RecoveryExact(profile.State,rules,day,p.TPlayer.ZoneJungle,sync.Active(now),lunar);
             if(terms.Hp<=0 && RacialSkills.Resource(profile.State)<=0) sync.Pause();
             if(sync.Pulse(now,Math.Max(1,terms.Seconds),terms.Hp>0))
             {
@@ -984,7 +996,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.9.0-dev | {config?.Mode ?? "suspendido"} | fases 4–9 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.0-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
@@ -1007,6 +1019,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     p.SendInfoMessage($"Señales | apariciones {core.Read(Signal.Spawn)} | muertes {core.Read(Signal.Death)} | golpes {core.Read(Signal.Strike)} | bajas NPC {core.Read(Signal.NpcKilled)} | errores {core.Read(Signal.Fault)}");
                     p.SendInfoMessage($"Combate validado {Interlocked.Read(ref _validHits)} | bajas verificadas {Interlocked.Read(ref _validKills)} | habilidades enviadas {Interlocked.Read(ref _buffs)} | cola rechazada {Interlocked.Read(ref _rewardRejected)}");
                     p.SendInfoMessage($"Curación enviada {Interlocked.Read(ref _healSent)} | sincronizadas {Interlocked.Read(ref _healConfirmed)} | HP {Interlocked.Read(ref _hpConfirmed)} | inciertas {Interlocked.Read(ref _healUnknown)} | rechazadas {Interlocked.Read(ref _healRejected)}");
+                    var perf=_updates.Snapshot();
+                    p.SendInfoMessage($"Rendimiento Origins | ticks {perf.Samples} | media {perf.MeanMs:F3} ms | pico {perf.PeakMs:F3} ms | sobre 16.7 ms {perf.OverBudget} | cola HP {Volatile.Read(ref _healQueued)} | respuestas {_completed.Count}");
                     if (core.Profiles is { } profiles)
                         p.SendInfoMessage($"Perfiles cargados {profiles.Loaded} | guardados {profiles.Saves} | cola {profiles.Waiting} | fallos de datos {profiles.Failures}");
                     break;
