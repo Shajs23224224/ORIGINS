@@ -451,7 +451,14 @@ def smoke(lab):
                     time.sleep(.3)
                     expected_sent+=1
                     expected_confirmed+=1
-                    cmd("diagnostico",rf"Curación enviada {expected_sent} .*sincronizadas {expected_confirmed} ")
+                    # El diagnóstico es una instantánea. Volver a consultarlo dentro
+                    # del plazo de confirmación sin repetir el golpe ni el informe.
+                    deadline=time.monotonic()+2
+                    while True:
+                        report=cmd("diagnostico",r"Curación enviada ")
+                        if re.search(rf"Curación enviada {expected_sent} .*sincronizadas {expected_confirmed} ",report): break
+                        if time.monotonic()>=deadline: raise AssertionError(race+" sin confirmación: "+report)
+                        time.sleep(.08)
             with connect("OriginsAdapt") as slime:
                 slime.command("/raza elegir slime")
                 slime.until("Usa /raza confirmar")
