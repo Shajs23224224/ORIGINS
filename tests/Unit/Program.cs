@@ -131,7 +131,9 @@ Test("Herencia lunar: antigüedad, resonancia y calendario", () =>
     Assert(Math.Abs(LunarHeritage.EffectiveAge(100000)-100000)<1e-7);
     Assert(Math.Abs(LunarHeritage.EffectiveAge(100001)-100000.99)<1e-7);
     Assert(Math.Abs(LunarHeritage.EffectiveAge(200000)-199000)<1e-7);
-    Assert(Math.Abs(LunarHeritage.EffectiveAge(200001)-199000.9801)<1e-7);
+    Assert(Math.Abs(LunarHeritage.EffectiveAge(200001)-199000.98)<1e-7);
+    Assert(LunarHeritage.EffectiveAge(10000000)==5050000);
+    Assert(LunarHeritage.EffectiveAge(long.MaxValue)==5050000);
     Assert(LunarHeritage.Calculate(0,LunarEvent.BloodMoon).DrainMultiplier==2);
     Assert(LunarHeritage.Calculate(0,LunarEvent.CrimsonConvergence).Regeneration==5);
     Assert(LunarHeritage.Scheduled(7,false,false,false)==LunarEvent.BloodMoon);
