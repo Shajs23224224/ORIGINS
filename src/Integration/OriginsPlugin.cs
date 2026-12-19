@@ -129,6 +129,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private sealed class HealthLife(long epoch)
     {
         public bool PendingVampireDrain;
+        public double RecoveryFraction, KillFraction;
         public readonly long Epoch=epoch;
         public readonly HealthSync Sync=new();
         public readonly AbilityLife Abilities=new();
@@ -551,11 +552,14 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(view.BloodDue) { sync.Pause(); continue; }
             int hp=p.TPlayer.statLife,max=p.TPlayer.statLifeMax;
             int rate=RacialPassives.Rate(profile.State,rules,hp,max,Main.dayTime,sync.Active(now),CurrentLunarEvent());
-            int fixedHp=hit.Kill?RacialPassives.KillHeal(profile.State,hit.Boss,Main.dayTime,hp,max):0;
+            double fixedExact=hit.Kill?RacialPassives.KillHealExact(profile.State,hit.Boss,Main.dayTime,hp,max):0;
             var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,rules.Drain.CapRollingSecond,now);
             bool vampireDrain=request!=null&&profile.State.Race=="vampiro"&&rate>0;
-            if(request==null&&fixedHp>0)
-                request=sync.Fixed(Interlocked.Increment(ref _healthSequence),fixedHp,hp,max,rules.Drain.CapRollingSecond,now);
+            if(request==null&&fixedExact>0)
+            {
+                int fixedHp=GeneticsEngine.Accumulate(ref life.KillFraction,fixedExact);
+                if(fixedHp>0) request=sync.Fixed(Interlocked.Increment(ref _healthSequence),fixedHp,hp,max,rules.Drain.CapRollingSecond,now);
+            }
             SendHeal(p,life,request,vampireDrain);
         }
         foreach(var pair in _tokens)
@@ -570,11 +574,14 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var sync=life.Sync;
             if(view.BloodDue) { sync.Pause(); continue; }
             // Jungle es una zona nativa; no se inventa un bioma del cliente.
-            var terms=RacialPassives.Recovery(profile.State,rules,Main.dayTime,p.TPlayer.ZoneJungle,sync.Active(now),CurrentLunarEvent());
+            var terms=RacialPassives.RecoveryExact(profile.State,rules,Main.dayTime,p.TPlayer.ZoneJungle,sync.Active(now),CurrentLunarEvent());
             if(terms.Hp<=0 && RacialSkills.Resource(profile.State)<=0) sync.Pause();
             if(sync.Pulse(now,Math.Max(1,terms.Seconds),terms.Hp>0))
-                SendHeal(p,life,sync.Fixed(Interlocked.Increment(ref _healthSequence),terms.Hp,
+            {
+                int amount=GeneticsEngine.Accumulate(ref life.RecoveryFraction,terms.Hp);
+                if(amount>0) SendHeal(p,life,sync.Fixed(Interlocked.Increment(ref _healthSequence),amount,
                     p.TPlayer.statLife,p.TPlayer.statLifeMax,rules.Drain.CapRollingSecond,now));
+            }
         }
     }
 
