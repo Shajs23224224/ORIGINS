@@ -1417,11 +1417,46 @@ Test("Fase 8: aislamiento entre razas, puntos y estados", () =>
     var high=p with { State=p.State with { Level=12, FreePoints=2 } };
     var s=AbilityCatalog.All["resiliencia"];
     var rank2=AbilityCatalog.Train(high,s,true,false).Change!.Next;
-    Assert(rank2.FreePoints==1 && RacialPassives.Rate(rank2,rules,20,100,true,false)==225);
+    Assert(rank2.FreePoints==1 && RacialPassives.Rate(rank2,rules,20,100,true,false)==4000);
     var rank3=AbilityCatalog.Train(high with { State=rank2 },s,true,false).Change!.Next;
-    Assert(rank3.FreePoints==0 && RacialPassives.Rate(rank3,rules,20,100,true,false)==250);
+    Assert(rank3.FreePoints==0 && RacialPassives.Rate(rank3,rules,20,100,true,false)==4500);
     Assert(AbilityCatalog.Train(high with { State=rank3 },s,true,false).Change==null);
     Assert(RacialPassives.Rate(rank3,rules,26,100,true,false)==0);
+});
+Test("Resiliencia: 35/40/45%, siete genéticas, umbral inclusivo y cupo exclusivo", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    var human=Races.Choose(p,"humano",true,rules,1000).Next;
+    for(int rank=1;rank<=3;rank++)
+    foreach(var quality in Enum.GetValues<GeneticQuality>())
+    {
+        var state=human with { Abilities=human.Abilities.SetItem("resiliencia",new Skill(rank,0)),
+            Evolution=human.Evolution with { GeneticQuality=(int)quality } };
+        var expected=Math.Round(GeneticsEngine.Advantage(3500+500*(rank-1),quality));
+        foreach(bool day in new[]{true,false})
+        foreach(bool active in new[]{true,false})
+            Assert(RacialPassives.RateExact(state,rules,125,500,day,active)==expected);
+        Assert(RacialPassives.RateExact(state,rules,126,500,false,true)==0);
+        Assert(RacialPassives.RateExact(state,rules,0,500,false,true)==0);
+        Assert(RacialPassives.RateExact(state,rules,500,500,false,true)==0);
+        var empty=RacialSkills.SetResource(state,0);
+        Assert(RacialPassives.RateExact(empty,rules,125,500,false,true)==0);
+        Assert(RacialPassives.HitHealingCap(empty,rules,125,500)==rules.Drain.CapRollingSecond);
+        Assert(RacialPassives.HitHealingCap(state,rules,125,500)==500);
+        Assert(RacialPassives.HitHealingCap(state,rules,126,500)==rules.Drain.CapRollingSecond);
+        Assert(RacialPassives.HealingCap(state,rules)==rules.Drain.CapRollingSecond);
+        var sync=new HealthSync();
+        int heal=(int)Math.Floor(200*expected/10000d);
+        Assert(sync.Hit(1,200,expected,125,500,RacialPassives.HitHealingCap(state,rules,125,500),100)?.Amount==heal);
+        Assert(sync.Observe(125+heal,500,101)==Outcome.Confirmed);
+        Assert(sync.Available(102,500)==500-heal);
+        Assert(sync.Available(1100,500)==500);
+    }
+    foreach(var race in Races.All.Values.Where(r=>r.Id!="humano"))
+    {
+        var state=Races.Choose(p,race.Id,true,rules,1000).Next;
+        Assert(RacialPassives.HitHealingCap(state,rules,20,500)==RacialPassives.HealingCap(state,rules));
+    }
 });
 Test("Fase 8: máximo un efecto, reserva exclusiva, expiración y cancelación por vida", () =>
 {

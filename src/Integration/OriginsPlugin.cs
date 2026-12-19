@@ -1059,7 +1059,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 continue;
             }
             double fixedExact=hit.Kill?RacialPassives.KillHealExact(profile.State,hit.Boss,day,hp,max):0;
-            var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,RacialPassives.HealingCap(profile.State,rules),now);
+            var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,RacialPassives.HitHealingCap(profile.State,rules,hp,max),now);
             if(request==null&&fixedExact>0)
             {
                 int fixedHp=GeneticsEngine.Accumulate(ref life.KillFraction,fixedExact);
@@ -1698,7 +1698,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.16-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.17-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

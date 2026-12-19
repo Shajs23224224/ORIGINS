@@ -31,7 +31,7 @@ internal static class RacialPassives
         {
             "vampiro" => 100L*hp<=(long)max*rules.Drain.CriticalAtOrBelowPercent
                 ?rules.Drain.CriticalBps:rules.Stages.Last(s=>s.Xp<=p.Xp).BaseBps??rules.Drain.BaseBps,
-            "humano" when critical =>200+25*bonus,
+            "humano" when critical =>3500+500*bonus,
             "demonio" when active =>300+25*bonus,
             "licántropo" or "licantropo" when !day =>200+25*bonus,
             "draconido" when active =>200+25*bonus,
@@ -50,6 +50,11 @@ internal static class RacialPassives
     public static int HealingCap(Progress p,Rules rules) => p.Race=="vampiro"
         ? LunarHeritage.HealingCap(rules.Drain.CapRollingSecond,p.Evolution.LunarNights)
         : rules.Drain.CapRollingSecond;
+    // Resiliencia puede recuperar una vida máxima por ventana móvil de un segundo.
+    // El cupo normal sigue intacto para recuperación periódica, otros atributos y razas.
+    public static int HitHealingCap(Progress p,Rules rules,int hp,int max) =>
+        p.Race=="humano" && hp>0 && max>0 && 100L*hp<=25L*max && RacialSkills.Resource(p)>0
+            ? Math.Max(max,HealingCap(p,rules)) : HealingCap(p,rules);
     public static double KillHealExact(Progress p,bool boss,bool day,int hp,int max)
     {
         if(RacialSkills.Resource(p)<=0||hp<=0||hp>=max) return 0;
