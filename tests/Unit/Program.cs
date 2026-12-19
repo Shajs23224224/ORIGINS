@@ -968,6 +968,31 @@ Test("Vida nueva informada tras daño o silencio permite nuevas curas sin repeti
     Assert(h.Hit(3,100,200,40,100,10,7513) is { Amount:2 });
     Assert(h.Observe(42,100,7514)==Outcome.Confirmed);
 });
+Test("Vampiro: agrupar ráfaga inmediata, sin multiplicar ni exceder el cupo", () =>
+{
+    var h=new HealthSync();
+    for(int i=0;i<15;i++) h.AddDrain(10,200,50,100,10,100,101);
+    Assert(h.FlushHits(1,50,100,10,101) is {Amount:3} && h.LastDelayMs==1);
+    h.AddDrain(150,200,50,100,10,120,121);
+    h.AddDrain(400,200,50,100,10,130,131);
+    Assert(h.FlushHits(2,50,100,10,131)==null && h.WaitingHp==7);
+    Assert(h.Observe(53,100,145)==Outcome.Confirmed);
+    Assert(h.FlushHits(3,53,100,10,145) is {Amount:7} && h.LastDelayMs==25);
+    Assert(h.Observe(60,100,150)==Outcome.Confirmed && h.Capped(150,10));
+    Assert(!h.Capped(1101,10) && h.FlushHits(4,60,100,10,1101)==null);
+});
+Test("Vampiro: sin curas atrasadas ni por encima de vida máxima", () =>
+{
+    var h=new HealthSync();
+    h.AddDrain(100,200,40,100,10,1,1);
+    Assert(h.FlushHits(1,40,100,10,502)==null);
+    h.AddDrain(500,200,99,100,10,505,505);
+    Assert(h.FlushHits(2,99,100,10,505) is {Amount:1});
+    Assert(h.Observe(99,100,755)==Outcome.Unknown && h.Resync(99,100));
+    h.AddDrain(100,200,99,100,10,760,760);
+    h.Pause();
+    Assert(h.FlushHits(3,99,100,10,761)==null);
+});
 Test("Pulsos omiten retraso, se reinician y Frenesí expira", () =>
 {
     var h=new HealthSync();

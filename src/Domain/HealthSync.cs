@@ -10,6 +10,36 @@ internal sealed class HealthSync
     private readonly Queue<(long At,int Hp)> _budget=[];
     private double _carry;
     private int _used;
+    private int _burst;
+    private long _firstHit;
+    public int WaitingHp => _burst;
+    public long LastDelayMs { get; private set; }
+    public bool Capped(long now,int cap) => _used>=cap&&_budget.TryPeek(out var oldest)&&now-oldest.At<1000;
+    // Agrupar únicamente daño ya validado. Un solo lote por vida, sin volver a la cola global.
+    public void AddDrain(int damage,double bps,int hp,int max,int cap,long at,long now)
+    {
+        if(now-at>500 || Blocked || hp<=0 || hp>=max || bps<=0) return;
+        if(_burst>0 && now-_firstHit>500) _burst=0;
+        int missing=max-hp-(Pending?.Amount??0);
+        int room=Math.Min(missing,Available(now,cap))-_burst;
+        if(room<=0) return;
+        var result=Drain.CalculateExact(damage,bps,_carry,room,room);
+        _carry=result.Carry;
+        if(result.RequestedHp==0) return;
+        if(_burst==0) _firstHit=at;
+        _burst+=result.RequestedHp;
+    }
+    public Request? FlushHits(long id,int hp,int max,int cap,long now)
+    {
+        if(_burst==0) return null;
+        if(Blocked || hp<=0 || hp>=max || now-_firstHit>500) { _burst=0; return null; }
+        if(Pending!=null) return null;
+        int amount=_burst;
+        _burst=0;
+        var request=Fixed(id,amount,hp,max,cap,now);
+        if(request!=null) LastDelayMs=Math.Max(0,now-_firstHit);
+        return request;
+    }
     private long _lastSequence,_nextPulse;
     internal readonly record struct Request(long Id,int Before,int Max,int Amount,long At);
     public Request? Pending { get; private set; }
@@ -18,7 +48,7 @@ internal sealed class HealthSync
     public long ActiveUntil { get; private set; }
     public void Activate(long now,int seconds) => ActiveUntil=checked(now+1000L*seconds);
     public bool Active(long now) => now<ActiveUntil;
-    public void Pause() { _nextPulse=0; _carry=0; }
+    public void Pause() { _nextPulse=0; _carry=0; _burst=0; }
     public bool Pulse(long now,int seconds,bool eligible)
     {
         if(!eligible) { _nextPulse=0; return false; }
@@ -64,7 +94,7 @@ internal sealed class HealthSync
         if(now-p.At>=TimeoutMs||max!=p.Max||hp<=0)
         { Fail(); return Outcome.Unknown; }
         if(hp==p.Before+p.Amount) { Pending=null; return Outcome.Confirmed; }
-        if(hp==p.Before) return Outcome.Submitted; // informe previo en tránsito
+        if(hp==p.Before && now-p.At<250) return Outcome.Submitted; // informe previo en tránsito
         Fail(); return Outcome.Unknown; // daño o curación ajena: no atribuir
     }
     // Solo con un informe nuevo validado por el servidor. No reenvía ni acredita HP.
@@ -79,5 +109,5 @@ internal sealed class HealthSync
         if(Pending is not { } p||now-p.At<TimeoutMs) return false;
         Fail(); return true;
     }
-    public void Fail() { Pending=null; Blocked=true; _carry=0; }
+    public void Fail() { Pending=null; Blocked=true; _carry=0; _burst=0; }
 }

@@ -548,7 +548,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         bool day=Main.dayTime;
         var lunar=CurrentLunarEvent();
         // Primero confirmar o caducar envíos anteriores; nunca confirmar solo por
-        // haber enviado un paquete. Un resultado ambiguo bloquea esta vida.
+        // haber enviado un paquete. Tras un resultado ambiguo se requiere una lectura válida.
         foreach(var pair in _tokens)
         {
             if(Host.Players[pair.Key] is not { } p||p.Account==null||p.Account.ID!=pair.Value.AccountId) continue;
@@ -608,29 +608,23 @@ public sealed class OriginsPlugin : TerrariaPlugin
                view.Session!=hit.Token||HealthFor(hit.Token,hit.Epoch) is not { } life) continue;
             var sync=life.Sync;
             if(view.BloodDue) { sync.Pause(); continue; }
-            if(profile.State.Race=="vampiro")
-            {
-                // Conservar impactos independientes durante una confirmación breve.
-                if(now-hit.At>500) continue;
-                if(sync.Pending!=null)
-                {
-                    if(Interlocked.Increment(ref _healQueued)<=512) _healHits.Enqueue(hit);
-                    else Interlocked.Decrement(ref _healQueued);
-                    continue;
-                }
-                life.Hits++;
-            }
             int hp=p.TPlayer.statLife,max=p.TPlayer.statLifeMax;
             double rate=RacialPassives.RateExact(profile.State,rules,hp,max,day,sync.Active(now),lunar);
+            if(profile.State.Race=="vampiro")
+            {
+                life.Hits++;
+                if(profile.State.Blood>0)
+                    sync.AddDrain(hit.Damage,rate,hp,max,RacialPassives.HealingCap(profile.State,rules),hit.At,now);
+                continue;
+            }
             double fixedExact=hit.Kill?RacialPassives.KillHealExact(profile.State,hit.Boss,day,hp,max):0;
             var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,RacialPassives.HealingCap(profile.State,rules),now);
-            bool vampireDrain=request!=null&&profile.State.Race=="vampiro"&&rate>0;
             if(request==null&&fixedExact>0)
             {
                 int fixedHp=GeneticsEngine.Accumulate(ref life.KillFraction,fixedExact);
                 if(fixedHp>0) request=sync.Fixed(Interlocked.Increment(ref _healthSequence),fixedHp,hp,max,RacialPassives.HealingCap(profile.State,rules),now);
             }
-            SendHeal(p,life,request,vampireDrain);
+            SendHeal(p,life,request);
         }
         foreach(var pair in _tokens)
         {
@@ -643,10 +637,18 @@ public sealed class OriginsPlugin : TerrariaPlugin
             }
             var sync=life.Sync;
             if(view.BloodDue) { sync.Pause(); continue; }
+            int cap=RacialPassives.HealingCap(profile.State,rules);
+            if(profile.State.Race=="vampiro")
+            {
+                if(profile.State.Blood<=0) { sync.Pause(); continue; }
+                if(sync.WaitingHp>0)
+                    SendHeal(p,life,sync.FlushHits(Interlocked.Increment(ref _healthSequence),
+                        p.TPlayer.statLife,p.TPlayer.statLifeMax,cap,now),true);
+            }
             // Jungle es una zona nativa; no se inventa un bioma del cliente.
             var terms=RacialPassives.RecoveryExact(profile.State,rules,day,p.TPlayer.ZoneJungle,sync.Active(now),lunar);
             if(terms.Hp<=0 && RacialSkills.Resource(profile.State)<=0) sync.Pause();
-            if(sync.Pulse(now,Math.Max(1,terms.Seconds),terms.Hp>0))
+            if((terms.Hp<=0 || !sync.Capped(now,cap)) && sync.Pulse(now,Math.Max(1,terms.Seconds),terms.Hp>0))
             {
                 int amount=GeneticsEngine.Accumulate(ref life.RecoveryFraction,terms.Hp);
                 if(amount>0) SendHeal(p,life,sync.Fixed(Interlocked.Increment(ref _healthSequence),amount,
@@ -777,12 +779,15 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 string drainStatus=rules.Mode!="active"?"modo observe":
                     !Main.ServerSideCharacter?"SSC inactivo":!p.HasPermission("origins.skill")?"falta origins.skill":
                     !Living(p)?"sin vida":p.TPlayer.hostile?"PvP activo":profile.State.Blood<=0?"sin sangre":
-                    view.Value.BloodDue?"guardado pendiente":!CanHeal(p)?"sincronización de personaje pendiente":
+                    view.Value.BloodDue?"guardado pendiente":p.IgnoreSSCPackets?"sincronizando SSC":p.IsBeingDisabled()?"personaje deshabilitado":
+                    (DateTime.UtcNow-p.LastThreat).TotalSeconds<5?"pausa de TShock (5 s)":!CanHeal(p)?"revisar HP y máximo":
                     StrikeExtra==null?"adaptador de golpes desconectado":
                     life.Sync.Blocked?"esperando nueva lectura de HP":
                     life.Sync.Pending!=null?"esperando confirmación":p.TPlayer.statLife>=p.TPlayer.statLifeMax?"vida completa":
+                    life.Sync.Capped(monotonic,RacialPassives.HealingCap(profile.State,rules))?"límite de HP por segundo":
                     "listo para golpes PvE válidos";
                 p.SendInfoMessage("Drenaje | "+drainStatus);
+                p.SendInfoMessage($"Último envío de drenaje | espera en servidor {life.Sync.LastDelayMs} ms | fracción {life.Sync.Carry/10000d:F3} HP | por enviar {life.Sync.WaitingHp} HP");
                 var recovery=RacialPassives.RecoveryExact(profile.State,rules,Main.dayTime,p.TPlayer.ZoneJungle,life.Sync.Active(monotonic),CurrentLunarEvent());
                 double bps=RacialPassives.RateExact(profile.State,rules,p.TPlayer.statLife,Math.Max(1,(int)p.TPlayer.statLifeMax),Main.dayTime,life.Sync.Active(monotonic),CurrentLunarEvent());
                 p.SendInfoMessage($"Esta vida | golpes procesados {life.Hits} | HP confirmados por drenaje {life.DrainHp} | regeneración {life.RecoveryHp} | inciertas {life.Uncertain}");
@@ -1215,7 +1220,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.4-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.5-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

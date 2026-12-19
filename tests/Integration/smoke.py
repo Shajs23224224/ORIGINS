@@ -93,9 +93,10 @@ def run(lab, number, clients):
                     break
                 time.sleep(.08)
             raise RuntimeError(f"Sin respuesta a {pattern}\n{read()[-1500:]}")
-        def command(action, expected):
+        def command(action, expected, immediate=False):
             pos=len(read())
             print(action[1:] if action.startswith("!") else "origins " + action, file=server.stdin, flush=True)
+            if immediate: return
             result=wait(expected,pos)
             for line in result.splitlines():
                 if line.startswith(("ORIGINS","Simulación","Sesiones","Señales")):
@@ -145,7 +146,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.12.4.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.5.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -203,13 +204,13 @@ def smoke(lab):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.12.4-dev .*active")
+        cmd("estado","ORIGINS 0.12.5-dev .*active")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.12.4-dev")
+            one.until("ORIGINS 0.12.5-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -246,7 +247,7 @@ def smoke(lab):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.12.4-dev")
+                    one.until("ORIGINS 0.12.5-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -265,7 +266,7 @@ def smoke(lab):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.12.4-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.5-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -382,8 +383,10 @@ def smoke(lab):
                 vamp.send(16,struct.pack("<Bhh",vamp.slot,20,100))
                 time.sleep(.3)
                 cmd("!originslab OriginsCuatro OrigenRaza1 hp","HP OrigenRaza1 20/100")
-                cmd("!originslab OriginsCuatro OrigenRaza1 health",r"caso health HP .*finalizado")
+                started=time.monotonic()
+                cmd("!originslab OriginsCuatro OrigenRaza1 health",None,immediate=True)
                 packet=vamp.waitpacket(66)
+                print(f"Drenaje desde orden hasta cliente local: {(time.monotonic()-started)*1000:.1f} ms",flush=True)
                 slot,amount=struct.unpack("<Bh",packet[:3])
                 check(slot==vamp.slot and 0<amount<=10,"curación nativa de vampiro limitada, recibida por cliente de protocolo")
                 vamp.send(16,struct.pack("<Bhh",vamp.slot,20+amount,100))
@@ -394,8 +397,10 @@ def smoke(lab):
                 # La calidad genética puede agotar el presupuesto de curación en el primer golpe.
                 # Este caso exige una segunda solicitud INDEPENDIENTE, fuera de la ventana móvil de 1000 ms.
                 time.sleep(1.1)
-                cmd("!originslab OriginsCuatro OrigenRaza1 health",r"caso health HP .*finalizado")
+                started=time.monotonic()
+                cmd("!originslab OriginsCuatro OrigenRaza1 health",None,immediate=True)
                 packet=vamp.waitpacket(66)
+                print(f"Drenaje desde orden hasta cliente local: {(time.monotonic()-started)*1000:.1f} ms",flush=True)
                 check(packet[0]==vamp.slot,"segundo envío independiente")
                 # No responder: el puente debe caducar sin reintento.
                 time.sleep(2.8)
@@ -765,7 +770,7 @@ def smoke(lab):
             for mode in ("observe","active"):
                 owner.command("/originsowner modo "+mode)
                 owner.until("OWNER modo guardado: "+mode)
-                cmd("estado","ORIGINS 0.12.4-dev .*"+mode)
+                cmd("estado","ORIGINS 0.12.5-dev .*"+mode)
                 check(json.loads(config.read_text())["mode"]==mode,"modo persistente desde el juego: "+mode)
             owner.command("/origins owner perfil OrigenRaza1")
             owner.until("OWNER perfil | vampiro")
