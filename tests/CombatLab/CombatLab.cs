@@ -16,6 +16,8 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
     public override Version Version=>new(1,0);
     private readonly ConcurrentQueue<(string First,string Last,string Mode)> _requests=new();
     private Command? _command;
+    private int _damageNpc=-1;
+    private int _damageGeneration=-1;
     public override void Initialize()
     {
         _command=new Command(Handle,"originslab");
@@ -48,6 +50,31 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 Main.dayTime=request.Mode!="hp-night";
                 if(request.Mode=="hp-jungle") last.TPlayer.ZoneJungle=true;
                 Console.WriteLine($"[OriginsCombatLab] HP {last.Name} {last.TPlayer.statLife}/{last.TPlayer.statLifeMax}");
+                return;
+            }
+            if(request.Mode=="damage-read")
+            {
+                if(_damageNpc<0||Main.npc[_damageNpc].generation!=_damageGeneration)
+                    throw new InvalidOperationException("NPC de daño reciclado.");
+                Console.WriteLine($"DAMAGE_READ {_damageNpc} {Main.npc[_damageNpc].life}");
+                return;
+            }
+            if(request.Mode is "damage-surface" or "damage-hell")
+            {
+                bool hell=request.Mode=="damage-hell";
+                // Choose a verified server coordinate rather than a client zone flag.
+                last.TPlayer.position.Y=(Main.UnderworldLayer+(hell?20:-30))*16;
+                int px=Math.Clamp((int)last.TPlayer.position.X+40,32,Main.maxTilesX*16-32);
+                int py=(int)last.TPlayer.position.Y;
+                int target=NPC.NewNPC(new EntitySource_DebugCommand(),px,py,NPCID.BlueSlime);
+                if(target<0||target>=Main.maxNPCs) throw new InvalidOperationException("NPC de daño ausente.");
+                var victim=Main.npc[target];
+                victim.position=last.TPlayer.position+new Microsoft.Xna.Framework.Vector2(40,0);
+                victim.life=victim.lifeMax=2000;
+                victim.defense=0; victim.damage=0; victim.aiStyle=0;
+                victim.noGravity=true; victim.noTileCollide=true; victim.velocity=Microsoft.Xna.Framework.Vector2.Zero;
+                _damageNpc=target; _damageGeneration=victim.generation;
+                Console.WriteLine($"DAMAGE_NPC {target} {victim.generation} {victim.life}");
                 return;
             }
             int x=Math.Clamp((int)last.TPlayer.position.X+40,32,Main.maxTilesX*16-32);

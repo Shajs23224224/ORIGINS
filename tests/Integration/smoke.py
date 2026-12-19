@@ -153,7 +153,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.12.10.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.11.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -248,6 +248,45 @@ def smoke(lab,protection_test=False):
                 cmd("!originsowner modo active","OWNER modo guardado: active")
                 slot,buff,duration=demon.waitbuff(1)
                 check(slot==demon.slot and duration==360,"Demonio: inmunidad restaurada al activar")
+            with connect("DemonioFuerza") as demon:
+                name="DemonioFuerza"
+                prefix="!originslab "+name+" "+name+" "
+                demon.command("/raza elegir demonio")
+                demon.until("Usa /raza confirmar")
+                demon.command("/raza confirmar")
+                demon.until("Raza confirmada: demonio")
+                cmd("!originsowner calidad "+name+" comun","OWNER confirmado: calidad")
+                def strike_real(mode,expected,boost):
+                    info=cmd(prefix+mode,r"DAMAGE_NPC \d+ \d+ 2000")
+                    match=re.search(r"DAMAGE_NPC (\d+) (\d+) 2000",info)
+                    target,generation=map(int,match.groups())
+                    # Terraria 1.4.5.8 NPC strike: index, generation, damage, knockback, direction, crit.
+                    demon.send(28,struct.pack("<BBhfBB",target,generation,100,0.,2,0))
+                    time.sleep(.4)
+                    result=cmd(prefix+"damage-read",r"DAMAGE_READ \d+ \d+")
+                    hp=int(re.search(r"DAMAGE_READ \d+ (\d+)",result).group(1))
+                    check(hp==2000-expected,f"Golpe real paquete 28: {mode}, HP esperado {2000-expected}, real {hp}")
+                    if boost:
+                        end=time.monotonic()+8
+                        saw_sync=saw_text=False
+                        while time.monotonic()<end and not (saw_sync and saw_text):
+                            t,payload=demon.read()
+                            if t==23 and payload and payload[0]==target:saw_sync=True
+                            if t==119 and f"ORIGINS: {expected}".encode() in payload:saw_text=True
+                        check(saw_sync and saw_text,"NPC HP y texto de daño sincronizados al atacante")
+                    demon.command("/atributos dano")
+                    demon.until(f"base 100 | enviado {expected} | HP efectivo {expected}")
+                strike_real("damage-surface",100,False)
+                cmd("!originsowner puntos "+name+" 99","OWNER confirmado: puntos")
+                demon.command("/atributos asignar fuerza 99")
+                demon.until("Atributo asignado: fuerza")
+                strike_real("damage-surface",159,True)
+                strike_real("damage-hell",199,True)
+                strike_real("damage-surface",159,True)
+                cmd("!originsowner modo observe","OWNER modo guardado: observe")
+                strike_real("damage-hell",100,False)
+                cmd("!originsowner modo active","OWNER modo guardado: active")
+                check(True,"Fuerza 99, Dominio infernal, salida y modo observe probados por el protocolo real")
             with connect("Resistencia7") as vamp:
                 name="Resistencia7"
                 prefix="!originslab "+name+" "+name+" "

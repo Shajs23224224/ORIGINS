@@ -129,6 +129,28 @@ Test("Cierre: cien atributos de las diez razas y 70 genéticas con gasto atómic
         Assert(RacialPassives.RecoveryExact(state,rules,false,true,true).Hp>0);
     }
 });
+Test("Fuerza 99 y Dominio infernal: multiplicadores, genética, límites y salida inmediata", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    foreach(var race in Races.All.Keys)
+    foreach(int roll in new[]{0,1000,9999})
+    {
+        var state=Races.Choose(p,race,true,rules,roll).Next with { FreePoints=99 };
+        state=AttributeEngine.Assign(p with { State=state },"fuerza",99,true).Change!.Next;
+        double force=1+AttributeEngine.DamagePercent(state,false)/100d;
+        int expected=(int)Math.Round(100*force);
+        int hellExpected=(int)Math.Round(100*force*(race=="demonio"?1.25:1));
+        Assert(RacialEffects.Damage(state,100,false,100,100,LunarEvent.None,false)==expected);
+        Assert(RacialEffects.Damage(state,100,false,100,100,LunarEvent.None,true)==hellExpected);
+        Assert(RacialEffects.Damage(state,100,false,100,100,LunarEvent.None,false)==expected);
+        Assert(RacialEffects.Damage(state,0,false,100,100,LunarEvent.None,true)==0);
+    }
+    Assert(!RacialEffects.InUnderworld(15999,1000,1200));
+    Assert(RacialEffects.InUnderworld(16000,1000,1200));
+    Assert(RacialEffects.InUnderworld(19199,1000,1200));
+    Assert(!RacialEffects.InUnderworld(19200,1000,1200));
+    Assert(!RacialEffects.InUnderworld(double.NaN,1000,1200));
+});
 Test("Demonio: inmunidad nativa a lava y bloques calientes desde nivel 1, sin furia", () =>
 {
     using var store=new ProfileStore(Db());var profile=Join(store,Player());

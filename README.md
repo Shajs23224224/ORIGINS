@@ -125,3 +125,6 @@ La herencia acredita una noche en cada transición real de día a noche si la cu
 
 ### Pasiva infernal del demonio (0.12.10-dev)
 El demonio recibe Piel de obsidiana nativa desde nivel 1, con inmunidad del cliente vanilla a lava, bloques calientes (meteorito, piedra infernal y ladrillos infernales) y En llamas normal. No necesita furia, puntos, equipo, pociones ni activar una habilidad. Se renueva en modo active para perfiles demonio autenticados, vivos y SSC habilitado, también fuera del combate o con recurso cero. No usa compensación de HP ni modifica inventario; se preserva una poción de mayor duración. El efecto temporal puede persistir hasta seis segundos al desactivar el plugin y se reactiva tras cargar el perfil al volver a entrar. No cubre fuego maldito ni otras fuentes distintas de daño. CI valida el paquete nativo y las renovaciones, no la física del cliente gráfico Android.
+
+### 0.12.11-dev: daño real y Dominio infernal
+Fuerza conserva sus valores y añade sincronización del HP del enemigo y texto de combate confirmado. El demonio recibe +25% de daño PvE exclusivamente en el Inframundo, multiplicativo con Fuerza. Consulta `/atributos dano`. Reemplaza la DLL con el servidor detenido y conserva SQLite v8. Ver [contrato y límites](docs/CIERRE-FASE-12.md).
