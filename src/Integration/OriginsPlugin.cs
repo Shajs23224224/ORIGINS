@@ -849,8 +849,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(parameters.Count==0||(parameters.Count==1&&parameters[0]=="lista"))
         {
             p.SendInfoMessage($"Atributos | libres {state.FreePoints} | afinidad {AttributeEngine.Affinity(state.Race)}");
-            foreach(var id in AttributeEngine.All)
-                p.SendInfoMessage($"{id}: {AttributeEngine.Points(state,id)}/100 | efectivos {AttributeEngine.Effective(state,id):F3}");
+            foreach(var stat in AttributeEngine.All)
+                p.SendInfoMessage($"{stat}: {AttributeEngine.Points(state,stat)}/100 | efectivos {AttributeEngine.Effective(state,stat):F3}");
             var protection=RacialEffects.Protection(state,CurrentLunarEvent());
             p.SendInfoMessage($"Daño +{AttributeEngine.DamagePercent(state,false):F3}% | crítico +{AttributeEngine.DamagePercent(state,true):F3}% | absorción +{AttributeEngine.DrainBps(state)/100:F3} pp");
             p.SendInfoMessage($"Defensa teórica +{protection.DefenseFlat:F3} | resistencia teórica {protection.Resistance:F3}% | velocidad teórica +{AttributeEngine.Speed(state):F3}% (buffs nativos discretos)");
