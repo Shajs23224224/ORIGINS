@@ -2,6 +2,7 @@ name: ORIGINS CI
 on:
   push:
     paths:
+      - '.github/workflows/build.yml'
       - 'src/**'
       - 'tests/**'
       - 'db/**'
@@ -40,8 +41,6 @@ jobs:
           dotnet build Origins.sln -c Release --no-restore -m:1 -p:UseSharedCompilation=false
       - name: Unit tests
         run: dotnet tests/Unit/bin/Release/net9.0/Origins.Tests.dll
-      - name: Integration tests
-        run: python3 tests/Integration/smoke.py
       - name: Package
         run: |
           mkdir -p dist/ServerPlugins
@@ -51,5 +50,8 @@ jobs:
           zip -r Origins.zip ServerPlugins SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Origins-tested
+          name: Origins-unit-tested
           path: dist/
+
+      - name: Integration tests
+        run: python3 tests/Integration/smoke.py
