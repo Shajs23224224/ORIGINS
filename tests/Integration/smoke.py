@@ -217,7 +217,7 @@ def smoke(lab,protection_test=False):
             with connect("NecroticoApi") as probe:
                 name="NecroticoApi"
                 report=cmd(f"!originslab {name} {name} dodge-api","DODGE_API END")
-                for method,flag in (("ShadowDodge",2),("NinjaDodge",1),("BrainOfConfusionDodge",3)):
+                for method,flag in (("ShadowDodge",2),("NinjaDodge",1),("BrainOfConfusionDodge",4)):
                     check(bool(re.search(rf"DODGE_API {method} FLAG {flag} FRAMES [1-9][0-9]* HP_UNCHANGED True",report)),
                           f"Terraria 1.4.5.8: método nativo {method}, flag {flag}, cuadros de inmunidad y HP intactos: "+report)
             with connect("NecroticoCritico") as undead:
@@ -264,7 +264,7 @@ def smoke(lab,protection_test=False):
                 npc_log=cmd(prefix+"protection-npc",r"PROTECT_NPC [0-9]+ daño 60")
                 npc=int(re.search(r"PROTECT_NPC (\d+)",npc_log).group(1))
                 undead.send(117,struct.pack("<BBhhBBB",undead.slot,2,npc,5,1,0,255))
-                dodge(3)
+                dodge(4)
                 check(True,"No muerto: segundo daño reportado cambia al Cerebro de la Confusión")
                 undead.command("/perfil")
                 undead.until("Método de esquive: Cerebro de la Confusión")

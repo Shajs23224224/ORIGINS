@@ -62,19 +62,6 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                     float value=BitConverter.ToSingle(il,i);
                     if(value>=1f&&value<=16f&&value==(int)value) flag=(int)value;
                 }
-                if(name=="BrainOfConfusionDodge")
-                {
-                    string operand="";
-                    if(op==System.Reflection.Emit.OpCodes.Ldc_I4_S) operand=((sbyte)il[i]).ToString();
-                    else if(op==System.Reflection.Emit.OpCodes.Ldc_I4) operand=BitConverter.ToInt32(il,i).ToString();
-                    else if(op==System.Reflection.Emit.OpCodes.Ldc_R4) operand=BitConverter.ToSingle(il,i).ToString();
-                    else if(op==System.Reflection.Emit.OpCodes.Call||op==System.Reflection.Emit.OpCodes.Callvirt)
-                    {
-                        try { var m=method.Module.ResolveMethod(BitConverter.ToInt32(il,i)); operand=$"{m?.DeclaringType?.Name}.{m?.Name}"; }
-                        catch(ArgumentException) { }
-                    }
-                    Console.WriteLine($"DODGE_IL {method.Name} {at} {op.Name} {operand}");
-                }
                 if((op==System.Reflection.Emit.OpCodes.Call||op==System.Reflection.Emit.OpCodes.Callvirt)&&at-packetAt<100&&flag>0)
                 {
                     try
