@@ -764,7 +764,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(rules?.Mode!="active")
         {
             while(_healHits.TryDequeue(out _)) Interlocked.Decrement(ref _healQueued);
-            _hurtEvidence.Clear(); _protectionLosses.Clear(); _damageReports.Clear(); _damageSync.Clear(); _damageText.Clear();
+            _hurtEvidence.Clear(); _protectionLosses.Clear();
             // Conservar la cuarentena de solicitudes pendientes; cambiar de modo
             // no debe permitir otro envío incierto dentro de la misma vida.
             foreach(var entry in _health.Values)
@@ -1566,7 +1566,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 _subscriptions?.Dispose();
                 _subscriptions = null;
                 core?.Dispose();
-                _choices.Clear(); _evolutions.Clear(); _tokens.Clear(); _lifeEpoch.Clear(); _health.Clear(); _hpReports.Clear(); _hurtEvidence.Clear(); _protectionLosses.Clear();
+                _choices.Clear(); _evolutions.Clear(); _tokens.Clear(); _lifeEpoch.Clear(); _health.Clear(); _hpReports.Clear(); _hurtEvidence.Clear(); _protectionLosses.Clear(); _damageReports.Clear(); _damageSync.Clear(); _damageText.Clear();
                 while(_healHits.TryDequeue(out _)) {}
                 while(_completed.TryDequeue(out _)) {}
                 _worldReady = false;
