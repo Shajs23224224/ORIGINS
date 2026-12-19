@@ -490,6 +490,29 @@ def smoke(lab,protection_test=False):
                 lunar_expect(4,1)
                 check(True,"Herencia Lunar: reinicio de sesión conserva noches y luna de sangre exige amanecer")
 
+            # Prueba de Resiliencia sobre el motor real, con primer atacante separado
+            # para que un golpe pequeño no ocupe la ranura de confirmación del humano.
+            with connect("ResilienciaAncla") as anchor, connect("ResilienciaHumana") as human:
+                name="ResilienciaHumana"
+                human.command("/raza elegir humano")
+                human.until("Usa /raza confirmar")
+                human.command("/raza confirmar")
+                human.until("Raza confirmada: humano")
+                cmd("!originsowner calidad "+name+" comun","OWNER confirmado: calidad")
+                cmd("!originsowner recurso "+name+" 50","OWNER confirmado: recurso")
+                human.send(16,struct.pack("<Bhh",human.slot,20,100))
+                time.sleep(.35)
+                cmd("!originslab ResilienciaAncla "+name+" hp","HP "+name+" 20/100")
+                report=cmd("!originslab ResilienciaAncla "+name+" health",r"caso health HP .*finalizado")
+                # El laboratorio crea un NPC de 200 HP; último golpe es letal.
+                packet=human.waitpacket(66)
+                slot,amount=struct.unpack("<Bh",packet[:3])
+                check(slot==human.slot and 10<amount<=80,"Resiliencia humana I supera cupo anterior de 10 HP")
+                human.send(16,struct.pack("<Bhh",human.slot,20+amount,100))
+                time.sleep(.35)
+                cmd("!originslab ResilienciaAncla "+name+" hp",f"HP {name} {20+amount}/100")
+                check(True,"Resiliencia humana: HP restaurados confirmados en TShock")
+
         return
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
