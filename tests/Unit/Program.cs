@@ -183,7 +183,7 @@ Test("No muerto: vigor, bajas nocturnas, resistencia y habilidades originales", 
     Assert(RacialPassives.KillHealExact(state,true,true,20,100)==0);
     var empty=RacialSkills.SetResource(state,0);
     Assert(RacialPassives.RecoveryExact(empty,rules,false,false,false).Hp==0&&RacialPassives.KillHealExact(empty,true,false,20,100)==0);
-    var points=state with { Attributes=state.Attributes.SetItem("resistencia",100) };
+    var points=state with { Attributes=state.Attributes.SetItem(AttributeEngine.Key("resistencia"),100) };
     Assert(AttributeEngine.Resistance(points)>25&&AttributeEngine.NativeResistance(points));
 });
 Test("Lava: solo hitboxes finitos dentro del mundo alcanzan la colisión nativa", () =>
