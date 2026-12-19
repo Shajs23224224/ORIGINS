@@ -106,10 +106,10 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                     int flag=NativeDodgeFlag(name);
                     var actor=last.TPlayer;
                     actor.immune=false;actor.immuneTime=0;Array.Clear(actor.hurtCooldowns);
-                    int before=actor.statLife;
+                    int hpBeforeDodge=actor.statLife;
                     method.Invoke(actor,null);
                     int frames=Math.Max(actor.immuneTime,actor.hurtCooldowns.Max());
-                    Console.WriteLine($"DODGE_API {name} FLAG {flag} FRAMES {frames} HP_UNCHANGED {before==actor.statLife}");
+                    Console.WriteLine($"DODGE_API {name} FLAG {flag} FRAMES {frames} HP_UNCHANGED {hpBeforeDodge==actor.statLife}");
                 }
                 last.TPlayer.immune=false;last.TPlayer.immuneTime=0;Array.Clear(last.TPlayer.hurtCooldowns);
                 Console.WriteLine("DODGE_API END");
