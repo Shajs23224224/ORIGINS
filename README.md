@@ -131,3 +131,7 @@ Fuerza conserva sus valores y añade sincronización del HP del enemigo y texto 
 
 ### 0.12.12-dev: contacto con lava
 El demonio detecta colisión real con lava en el servidor, refuerza la inmunidad nativa inmediatamente al entrar y verifica el contacto durante cada actualización. Mantiene la protección preventiva y Dominio infernal. Consulta /perfil. No requiere migraciones de datos.
+
+### 0.12.13-dev: Protección necrótica
+- No muerto: Protección sagrada nativa (BuffID.ShadowDodge, 59) al 10% de HP o menos, 30 segundos de ventana, renovación como máximo cada 15 segundos mientras cumpla el umbral. Si el esquive consume el buff, se restaura con el tiempo restante (pulso de 200 ms), sin reiniciar la duración ni quitar equipo. Si recupera HP, la ventana corre hasta su vencimiento sin renovarse. No consume esencia ni requiere habilidad activa, armadura o genética; conserva las pasivas, activas y evolución previas. Solo SSC, modo active y PvE; al morir, desconectar o pasar a observe deja de restaurar. El enfriamiento se mantiene por cuenta en memoria; los buffs nativos ya enviados expiran normalmente.
+- Consulta /perfil, /habilidades o /habilidad info proteccion_necrotica. Diagnóstico administrativo: activaciones y restauraciones.

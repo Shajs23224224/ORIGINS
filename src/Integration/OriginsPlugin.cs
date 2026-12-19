@@ -207,6 +207,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private const string Permission = "origins.admin";
     private readonly Pulse _pulse = new(1000);
     private readonly Pulse _infernalPulse = new(500);
+    private readonly Pulse _necroticPulse = new(200);
+    // Account-scoped cooldown survives reconnect/death; the active window
+    // belongs to exactly one living session and is not inherited.
+    private readonly record struct NecroticState(Session Token,long Epoch,NecroticWindow Window);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int,NecroticState> _necrotic=new();
+    private long _necroticActivations,_necroticRestores;
     // Eligible demons are cached during the existing 500 ms profile refresh.
     // Check the actual liquid collision every game update, not a client biome flag.
     private readonly record struct LavaContact(int Slot,long Epoch,bool Touching,long Entries);
@@ -351,6 +357,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         long tick=Environment.TickCount64;
         if(_infernalPulse.Due(tick)) InfernalProtectionUpdate(core);
         UpdateLavaContacts(core);
+        if(_necroticPulse.Due(tick)) UpdateNecroticProtection(core,tick);
         if (!_pulse.Due(tick)) return;
         LunarProtectionUpdate(core);
         _day = Main.dayTime;
@@ -648,6 +655,69 @@ public sealed class OriginsPlugin : TerrariaPlugin
             SendInfernalBuff(player,BuffID.ObsidianSkin,true);
             Interlocked.Increment(ref _lavaReinforcements);
         }
+    }
+
+    // Critical protection is innate (no permission, resource, night, gear or
+    // temporary skill slot). PvE only, like the existing combat passives.
+    // Keep the native dodge buff available throughout a bounded 30s window;
+    // restoring a consumed buff does not move the activation/cooldown clocks.
+    private static bool CanNecrotic(TSPlayer p)=>CanInfernal(p)&&!p.TPlayer.hostile&&
+        p.TPlayer.statLife>0&&p.TPlayer.statLife<=p.TPlayer.statLifeMax&&p.TPlayer.statLifeMax<=short.MaxValue;
+
+    private void UpdateNecroticProtection(Runtime core,long now)
+    {
+        var eligible=new HashSet<int>();
+        if(core.Config?.Mode=="active")
+        foreach(var pair in _tokens)
+        {
+            var token=pair.Value;
+            if(Host.Players[pair.Key] is not { } p||!CanNecrotic(p)||p.Account?.ID!=token.AccountId||
+                !_lifeEpoch.TryGetValue(token,out long epoch)||
+                core.Profiles?.Inspect(pair.Key,Identity(p)) is not { Error:false,Saved:{ } profile } view||
+                view.Session!=token||profile.State.Race!="no_muerto") continue;
+            eligible.Add(token.AccountId);
+            _necrotic.TryGetValue(token.AccountId,out var prior);
+            var window=prior.Token==token&&prior.Epoch==epoch?prior.Window:new NecroticWindow(0,prior.Window.Ready);
+            var next=window.Advance(now,true,p.TPlayer.statLife,p.TPlayer.statLifeMax);
+            bool activation=next.Ready!=window.Ready;
+            _necrotic[token.AccountId]=new(token,epoch,next);
+            int ticks=next.Ticks(now);
+            if(ticks==0) continue;
+            if(!activation&&p.TPlayer.buffType.Contains(NecroticWindow.Buff)) continue;
+            // Native AddBuff does not shorten an independently equipped buff.
+            // The lease is refreshed with REMAINING ticks, not another 30s.
+            p.SetBuff(NecroticWindow.Buff,ticks);
+            if(activation)
+            {
+                Interlocked.Increment(ref _necroticActivations);
+                p.SendSuccessMessage("Protección necrótica | Protección sagrada durante 30s.");
+            }
+            else Interlocked.Increment(ref _necroticRestores);
+        }
+        foreach(var entry in _necrotic)
+        {
+            if(eligible.Contains(entry.Key)) continue;
+            if(entry.Value.Window.Ready<=now) _necrotic.TryRemove(entry.Key,out _);
+            else _necrotic[entry.Key]=entry.Value with { Window=entry.Value.Window.Advance(now,false,0,0) };
+        }
+    }
+
+    private void ShowNecrotic(TSPlayer player,Session token)
+    {
+        long now=Environment.TickCount64;
+        string state="lista";
+        long ready=0,until=0;
+        if(_necrotic.TryGetValue(token.AccountId,out var entry))
+        {
+            ready=Math.Max(0,entry.Window.Ready-now);
+            if(entry.Token==token&&entry.Epoch==_lifeEpoch.GetValueOrDefault(token,-1))
+                until=Math.Max(0,entry.Window.Until-now);
+        }
+        if(_core?.Config?.Mode!="active"||!CanNecrotic(player)) state="pausada";
+        else if(until>0) state="activa";
+        else if(ready>0) state="enfriamiento";
+        player.SendInfoMessage($"Protección necrótica | {state} | restante {(until+999)/1000}s | recarga {(ready+999)/1000}s");
+        player.SendInfoMessage("Pasiva innata: Protección sagrada al 10% de vida o menos | 30s | renovación cada 15s si sigues al umbral | sin esencia.");
     }
 
     // The resistance attribute unlocks the single native Endurance buff at
@@ -1105,10 +1175,17 @@ public sealed class OriginsPlugin : TerrariaPlugin
         {
             foreach(var item in AbilityCatalog.ForRace(race.Id))
                 DescribeSkill(p,profile.State,item,rules,now,status,monotonic);
+            if(race.Id=="no_muerto") ShowNecrotic(p,token);
             return;
         }
         string code=command=="frenesi"|| (action=="usar"&&args.Parameters.Count==1)
             ?race.Skill:args.Parameters.Count==2?Races.Normalize(args.Parameters[1]):"";
+        if(race.Id=="no_muerto"&&code=="proteccion_necrotica")
+        {
+            if(action=="info") ShowNecrotic(p,token);
+            else p.SendInfoMessage("Protección necrótica es una pasiva innata; no se usa, aprende ni mejora por comando.");
+            return;
+        }
         if(!AbilityCatalog.All.TryGetValue(code,out var spec)||spec.Race!=race.Id||
             action is not ("info" or "usar" or "aprender" or "mejorar"))
         { p.SendErrorMessage("Habilidad no disponible. Usa /habilidad lista, info <id>, usar <id>, aprender <id> o mejorar <id>."); return; }
@@ -1408,6 +1485,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(Races.All.TryGetValue(state.Race,out var spec))
                 p.SendInfoMessage($"{spec.Resource}: {RacialSkills.Resource(state)}/100 | {spec.SkillName}");
             if(state.Race=="vampiro" && core.Config is { } rules) BloodStatus(p,view,rules);
+            if(state.Race=="no_muerto") ShowNecrotic(p,view.Session);
             if(state.Race=="demonio") p.SendInfoMessage($"Pasiva infernal | lava, bloques calientes y En llamas | {(core.Config?.Mode=="active"&&CanInfernal(p)?"Piel de obsidiana automática":"pausada")}");
             if(state.Race=="demonio")
             {
@@ -1551,7 +1629,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.12-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.13-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
@@ -1573,6 +1651,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     p.SendInfoMessage($"Sesiones {core.Profiles?.Count ?? 0} | entradas {core.Read(Signal.Login)} | logout {core.Read(Signal.Logout)} | salidas {core.Read(Signal.Leave)} | pulsos {core.Read(Signal.Pulse)}");
                     p.SendInfoMessage($"Señales | apariciones {core.Read(Signal.Spawn)} | muertes {core.Read(Signal.Death)} | golpes {core.Read(Signal.Strike)} | bajas NPC {core.Read(Signal.NpcKilled)} | errores {core.Read(Signal.Fault)}");
                     p.SendInfoMessage($"Combate validado {Interlocked.Read(ref _validHits)} | bajas verificadas {Interlocked.Read(ref _validKills)} | habilidades enviadas {Interlocked.Read(ref _buffs)} | cola rechazada {Interlocked.Read(ref _rewardRejected)}");
+                    p.SendInfoMessage($"Protección necrótica | activaciones {Interlocked.Read(ref _necroticActivations)} | restauraciones {Interlocked.Read(ref _necroticRestores)}");
                     p.SendInfoMessage($"Lava racial | entradas detectadas {Interlocked.Read(ref _lavaEntries)} | refuerzos {Interlocked.Read(ref _lavaReinforcements)}");
                     p.SendInfoMessage($"Daño ORIGINS | golpes aumentados {Interlocked.Read(ref _damageBoosted)} | NPC sincronizados {Interlocked.Read(ref _damageSynced)} | textos {Interlocked.Read(ref _damageTexts)}");
                     p.SendInfoMessage($"Curación enviada {Interlocked.Read(ref _healSent)} | sincronizadas {Interlocked.Read(ref _healConfirmed)} | HP {Interlocked.Read(ref _hpConfirmed)} | inciertas {Interlocked.Read(ref _healUnknown)} | rechazadas {Interlocked.Read(ref _healRejected)}");
@@ -1622,7 +1701,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 _subscriptions?.Dispose();
                 _subscriptions = null;
                 core?.Dispose();
-                _choices.Clear(); _evolutions.Clear(); _tokens.Clear(); _lifeEpoch.Clear(); _health.Clear(); _hpReports.Clear(); _hurtEvidence.Clear(); _protectionLosses.Clear(); _damageReports.Clear(); _damageSync.Clear(); _damageText.Clear(); _lavaContacts.Clear();
+                _choices.Clear(); _evolutions.Clear(); _tokens.Clear(); _lifeEpoch.Clear(); _health.Clear(); _hpReports.Clear(); _hurtEvidence.Clear(); _protectionLosses.Clear(); _damageReports.Clear(); _damageSync.Clear(); _damageText.Clear(); _lavaContacts.Clear(); _necrotic.Clear();
                 while(_healHits.TryDequeue(out _)) {}
                 while(_completed.TryDequeue(out _)) {}
                 _worldReady = false;

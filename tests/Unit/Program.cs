@@ -151,6 +151,41 @@ Test("Fuerza 99 y Dominio infernal: multiplicadores, genética, límites y salid
     Assert(!RacialEffects.InUnderworld(19200,1000,1200));
     Assert(!RacialEffects.InUnderworld(double.NaN,1000,1200));
 });
+Test("No muerto: ventana innata 10% inclusivo, 30s, renovación a 15s, sin extender restauraciones", () =>
+{
+    Assert(NecroticWindow.Buff==59);
+    Assert(NecroticWindow.Critical(10,100)&&NecroticWindow.Critical(37,375));
+    Assert(!NecroticWindow.Critical(11,100)&&!NecroticWindow.Critical(38,375));
+    Assert(!NecroticWindow.Critical(0,100)&&!NecroticWindow.Critical(1,0));
+    var empty=new NecroticWindow();
+    Assert(empty.Advance(1000,true,11,100)==empty&&empty.Advance(1000,false,10,100)==empty);
+    var initial=empty.Advance(1000,true,10,100);
+    Assert(initial==new NecroticWindow(31000,16000)&&initial.Ticks(1000)==1800);
+    Assert(initial.Advance(15999,true,1,100)==initial&&initial.Ticks(15999)==901);
+    var renewed=initial.Advance(16000,true,10,100);
+    Assert(renewed==new NecroticWindow(46000,31000));
+    Assert(renewed.Advance(31000,true,11,100)==renewed&&renewed.Ticks(45999)==1);
+    Assert(renewed.Advance(46000,true,11,100).Ticks(46000)==0);
+    var paused=initial.Advance(2000,false,10,100);
+    Assert(paused.Until==0&&paused.Ready==16000&&paused.Advance(3000,true,1,100)==paused);
+    Assert(paused.Advance(16000,true,1,100).Ticks(16000)==1800);
+});
+Test("No muerto: vigor, bajas nocturnas, resistencia y habilidades originales", () =>
+{
+    using var store=new ProfileStore(Db());var profile=Join(store,Player());
+    var state=Races.Choose(profile,"no_muerto",true,rules,1000).Next;
+    var innate=AbilityCatalog.All["necrosis"];var form=AbilityCatalog.All["forma_lich"];
+    Assert(innate.Buff==BuffID.Endurance&&innate.Cost==25&&innate.Duration==20&&innate.Cooldown==110);
+    Assert(form.Buff==BuffID.Ironskin&&form.ExtraBuff==BuffID.Regeneration&&form.LevelFor(1)==6);
+    Assert(RacialPassives.RecoveryExact(state,rules,true,false,false).Hp==0);
+    Assert(RacialPassives.RecoveryExact(state,rules,false,false,false).Hp>0&&RacialPassives.RecoveryExact(state,rules,false,false,false).Seconds==6);
+    Assert(RacialPassives.KillHealExact(state,false,false,20,100)>0&&RacialPassives.KillHealExact(state,true,false,20,100)>RacialPassives.KillHealExact(state,false,false,20,100));
+    Assert(RacialPassives.KillHealExact(state,true,true,20,100)==0);
+    var empty=RacialSkills.SetResource(state,0);
+    Assert(RacialPassives.RecoveryExact(empty,rules,false,false,false).Hp==0&&RacialPassives.KillHealExact(empty,true,false,20,100)==0);
+    var points=state with { Attributes=state.Attributes.SetItem("resistencia",100) };
+    Assert(AttributeEngine.Resistance(points)>25&&AttributeEngine.NativeResistance(points));
+});
 Test("Lava: solo hitboxes finitos dentro del mundo alcanzan la colisión nativa", () =>
 {
     Assert(RacialPassives.ValidLiquidHitbox(160,320,20,42,4200,1200));

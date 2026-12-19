@@ -16,7 +16,7 @@ internal static class Races
         new("demonio","Demonio","Ira infernal","furia","Furia infernal",BuffID.Wrath,25,15,100,"Inmunidad a lava y bloques calientes; furia ofensiva"),
         new("angel","Ángel","Gracia divina","bendicion","Bendición celestial",BuffID.Lifeforce,25,20,120,"Vitalidad temporal"),
         new("elfo","Elfo","Esencia natural","afinidad","Afinidad natural",BuffID.Swiftness,20,25,90,"Movilidad temporal"),
-        new("no_muerto","No muerto","Esencia necrótica","necrosis","Cuerpo necrótico",BuffID.Endurance,25,20,110,"Resistencia temporal"),
+        new("no_muerto","No muerto","Esencia necrótica","necrosis","Cuerpo necrótico",BuffID.Endurance,25,20,110,"Resistencia temporal, recuperación nocturna y Protección necrótica crítica"),
         new("licantropo","Licántropo","Instinto bestial","instinto","Instinto depredador",BuffID.Rage,25,20,100,"Ferocidad temporal"),
         new("draconido","Dracónido","Núcleo dracónico","llama","Llama dracónica",BuffID.Inferno,30,15,120,"Aura de fuego temporal"),
         new("enano","Enano","Tenacidad","fortaleza","Fortaleza ancestral",BuffID.Mining,20,25,90,"Minería temporal"),

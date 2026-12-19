@@ -113,3 +113,21 @@ internal static class RacialPassives
         return candidate.Buff;
     }
 }
+
+ // Native Holy Protection (historical ID/name ShadowDodge), independent of
+ // Vigor necrótico, resource, genetic quality, equipment and active abilities.
+internal readonly record struct NecroticWindow(long Until,long Ready)
+{
+    public const int ThresholdPercent=10;
+    public const int DurationMs=30000;
+    public const int CooldownMs=15000;
+    public const int Buff=Terraria.ID.BuffID.ShadowDodge;
+    public static bool Critical(int hp,int max)=>hp>0&&max>0&&hp<=max&&100L*hp<=ThresholdPercent*(long)max;
+    public NecroticWindow Advance(long now,bool eligible,int hp,int max)
+    {
+        if(!eligible) return new(0,Ready);
+        if(Critical(hp,max)&&now>=Ready) return new(now+DurationMs,now+CooldownMs);
+        return this with { Until=Until>now?Until:0 };
+    }
+    public int Ticks(long now)=>Until<=now?0:(int)Math.Min(1800,((Until-now)*60+999)/1000);
+}
