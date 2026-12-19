@@ -408,7 +408,24 @@ Test("10 000 combinaciones deterministas comparadas con decimal", () =>
         Assert(Drain.Calculate(hit,rate,carry,gap,budget) == expected);
     }
 });
-Test("Configuración incrustada", () => Assert(rules.Mode=="observe" && rules.Stages.Length==2 && !rules.Drain.Pvp));
+Test("Modo activo inicial, observe anterior conservado, cambio duradero sin alterar balance", () =>
+{
+    var folder=Fresh();
+    Assert(ConfigFile.Open(folder,true).Mode=="active");
+    var path=Path.Combine(folder,ConfigFile.FileName);
+    var node=JsonNode.Parse(json)!;
+    node["mode"]="observe";
+    node["drain"]!["baseBps"]=300;
+    File.WriteAllText(path,node.ToJsonString());
+    Assert(ConfigFile.Open(folder,true).Mode=="observe");
+    Assert(ConfigFile.SetMode(folder,"active").Drain.BaseBps==300);
+    Assert(ConfigFile.Open(folder,true).Mode=="active");
+    Throws<InvalidDataException>(()=>ConfigFile.SetMode(folder,"invalid"));
+    File.WriteAllText(path,"{");
+    Throws<JsonException>(()=>ConfigFile.SetMode(folder,"active"));
+    Assert(File.ReadAllText(path)=="{");
+});
+Test("Configuración incrustada", () => Assert(rules.Mode=="active" && rules.Stages.Length==2 && !rules.Drain.Pvp));
 void Reject(string name, Action<JsonNode> edit)
 {
     Test(name, () =>
@@ -892,10 +909,10 @@ Test("Cola racial: 20 bajas consecutivas sin revisión obsoleta", () =>
     engine.Close(7);
     Assert(!engine.QueueChange(7,token,current=>RacialSkills.Reward(current,rules,1,false)));
 });
-Test("Fase 6 habilitación activa requiere opción explícita", () =>
+Test("Observación sigue disponible por elección explícita", () =>
 {
-    var node=JsonNode.Parse(json)!; node["mode"]="active";
-    Assert(Rules.Parse(node.ToJsonString()).Mode=="active" && rules.Mode=="observe");
+    var node=JsonNode.Parse(json)!; node["mode"]="observe";
+    Assert(Rules.Parse(node.ToJsonString()).Mode=="observe" && rules.Mode=="active");
 });
 Test("Curación: cinco impactos fraccionarios, confirmación exacta y sin duplicar", () =>
 {

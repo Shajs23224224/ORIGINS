@@ -1,6 +1,12 @@
-# ORIGINS 0.12.1-dev · Candidata de cierre
+# ORIGINS 0.12.2-dev · Candidata de cierre
 
-**Cada cuenta registrada tiene su propia ficha.** El primer inicio de sesión crea un perfil de nivel 1, con raza «Sin elegir», sin XP, sangre, Determinación, puntos ni habilidades. Las siguientes conexiones recuperan el perfil por la cuenta de TShock. Se contabilizan visitas, tiempo conectado y tiempo con vida. La elección y progresión racial están disponibles; la curación personalizada permanece en observación.
+**Cada cuenta registrada tiene su propia ficha.** El primer inicio de sesión crea un perfil de nivel 1, con raza «Sin elegir», sin XP, sangre, Determinación, puntos ni habilidades. Las siguientes conexiones recuperan el perfil por la cuenta de TShock. Se contabilizan visitas, tiempo conectado y tiempo con vida. La elección y progresión racial están disponibles; las instalaciones nuevas usan `active`.
+
+## Modo de juego desde 0.12.2
+
+La DLL crea la configuración en la ruta de datos de TShock, que registra en consola al iniciar. Respeta archivos existentes. Consulta `/origins`. Si aparece observe, una cuenta del grupo owner puede ejecutar `/originsowner modo active` desde el juego, sin editar archivos. Para volver usa `/originsowner modo observe`. El cambio es global, valida y aplica la configuración en disco y persiste al reiniciar. El JSON debe ser válido y la carpeta escribible.
+
+Active habilita también el reloj de sangre, efectos raciales, transformaciones y el calendario lunar. No cambia SSC, permisos ni PvP. Para el drenaje verifica SSC activo, permiso `origins.skill`, PvP desactivado, vida parcial, sangre y golpes válidos. `/recurso` muestra el estado personal del drenaje. Las estadísticas del diagnóstico son globales.
 
 ## Instalación y actualización
 
@@ -66,7 +72,7 @@ un binario; no uses archivos históricos como sustitutos de una compilación nue
 ## Ampliación 0.6.1-dev (fase 6)
 Consulta [contrato de curación y sincronización](docs/FASE-6-SINCRONIZACION.md).
 El modo experimental `active` se habilita explícitamente con el JSON y
-`origins recargar`. El modo inicial sigue siendo `observe`.
+`origins recargar`. Desde 0.12.2, el modo inicial es `active`.
 
 ## ORIGINS 0.7.0-dev (fase 7)
 

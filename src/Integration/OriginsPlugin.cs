@@ -220,6 +220,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 try
                 {
                     core.Load(true);
+                    Info($"Modo {core.Config?.Mode} | Configuración: {Path.GetFullPath(Path.Combine(Host.SavePath,"Origins",ConfigFile.FileName))}");
                     Info("Adaptador StrikeNPC: "+(StrikeExtra!=null?"firma enlazada":"firma desconocida; recompensas desactivadas"));
                     Info($"Perfiles activos | SQLite v{Database.Version} | combate observado | habilidades explícitas con permiso.");
                 }
@@ -742,7 +743,18 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var terms=AbilityCatalog.Terms(profile.State,innate,rules);
             long ready=profile.State.Abilities.GetValueOrDefault(race.Skill,new Skill(1,0)).ReadyUtc;
             p.SendInfoMessage($"{race.SkillName} | {race.Resource} {RacialSkills.Resource(profile.State)}/100 | coste {terms.Cost} | espera {Math.Max(0,ready-now)}s | /habilidad usar");
-            if(race.Id=="vampiro") BloodStatus(p,view.Value,rules);
+            if(race.Id=="vampiro")
+            {
+                BloodStatus(p,view.Value,rules);
+                string reason=rules.Mode!="active"?"modo observe":
+                    !Main.ServerSideCharacter?"SSC inactivo":!p.HasPermission("origins.skill")?"falta origins.skill":
+                    !Living(p)?"sin vida":p.TPlayer.hostile?"PvP activo":profile.State.Blood<=0?"sin sangre":
+                    view.Value.BloodDue?"guardado pendiente":!CanHeal(p)?"sincronización de personaje pendiente":
+                    life.Sync.Blocked?"confirmación incierta, bloqueado durante esta vida":
+                    life.Sync.Pending!=null?"esperando confirmación":p.TPlayer.statLife>=p.TPlayer.statLifeMax?"vida completa":
+                    "listo para golpes PvE válidos";
+                p.SendInfoMessage("Drenaje | "+reason);
+            }
             p.SendInfoMessage("Consulta /habilidades o /habilidad lista.");
             return;
         }
@@ -988,7 +1000,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         string stage=RacialPassives.Stage(profile.State,rules);
         string clock=rules.Mode!="active" ? "pausado (observación)" : !Living(p) ? "pausado (sin vida)" :
             view.BloodDue ? "guardando" : $"próximo consumo en {view.SecondsToDecay}s";
-        p.SendInfoMessage($"Sangre {profile.State.Blood}/100 | etapa {stage} | {clock} | {(profile.State.Blood==0?"drenaje suspendido":"drenaje disponible")}");
+        p.SendInfoMessage($"Sangre {profile.State.Blood}/100 | etapa {stage} | {clock}{(profile.State.Blood==0?" | drenaje suspendido":"")}");
         var lunar=LunarHeritage.Calculate(profile.State.Evolution.LunarNights,LunarEvent.None);
         p.SendInfoMessage($"Herencia Lunar | {profile.State.Evolution.LunarNights} noches | daño +{lunar.Damage:F2}% | absorción +{lunar.DrainBps/100:F3} pp | regeneración x{lunar.Regeneration:F3}");
         p.SendInfoMessage($"Defensa teórica +{lunar.DefenseFlat:F3} | resistencia teórica {lunar.Resistance:F3}% | cupo {RacialPassives.HealingCap(profile.State,rules)} HP/s | protección nativa limitada a Ironskin/Endurance.");
@@ -1068,8 +1080,27 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var action=args.FirstOrDefault()?.ToLowerInvariant();
         if(action is null or "ayuda")
         {
+            caller.SendInfoMessage("/originsowner modo active|observe (global y persistente)");
             caller.SendInfoMessage("/originsowner perfil <cuenta> | xp <cuenta> <cantidad> | puntos <cuenta> <cantidad>");
             caller.SendInfoMessage("/originsowner recurso <cuenta> <0..100> | noches <cuenta> <cantidad> (vampiro). Cuentas conectadas.");
+            return;
+        }
+        if(action=="modo")
+        {
+            if(args.Count!=2||args[1] is not ("active" or "observe"))
+            { caller.SendErrorMessage("Uso: /originsowner modo active|observe");return; }
+            try
+            {
+                core.SetMode(args[1]);
+                Info($"OWNER actor={issuer.Id} modo={args[1]} anterior={rules.Mode}");
+                caller.SendSuccessMessage("OWNER modo guardado: "+args[1]);
+            }
+            catch(Exception e)
+            {
+                core.Mark(Signal.Fault);
+                Error("cambio de modo",e);
+                caller.SendErrorMessage("No se pudo guardar el modo. Revisa la configuración y los permisos de escritura.");
+            }
             return;
         }
         if(action is not ("perfil" or "xp" or "puntos" or "recurso" or "noches")||args.Count!=(action=="perfil"?2:3))
@@ -1133,7 +1164,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.1-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.2-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

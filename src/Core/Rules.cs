@@ -100,6 +100,29 @@ internal static class Resource
 internal static class ConfigFile
 {
     public const string FileName = "vampiro.json";
+    public static Rules SetMode(string folder,string mode)
+    {
+        if(mode is not ("active" or "observe")) throw new InvalidDataException("Modo inválido.");
+        string path=Path.Combine(folder,FileName);
+        string original=ReadText(path);
+        var current=Rules.Parse(original);
+        if(current.Mode==mode) return current;
+        var root=System.Text.Json.Nodes.JsonNode.Parse(original)!.AsObject();
+        root["mode"]=mode;
+        string updated=root.ToJsonString(new JsonSerializerOptions { WriteIndented=true });
+        var next=Rules.Parse(updated);
+        if(Encoding.UTF8.GetByteCount(updated)>65536) throw new InvalidDataException("Configuración demasiado grande.");
+        string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try
+        {
+            File.WriteAllText(temp,updated,new UTF8Encoding(false));
+            if(ReadText(path)!=original) throw new IOException("La configuración cambió.");
+            File.Move(temp,path,true);
+        }
+        finally { File.Delete(temp); }
+        return next;
+    }
+
     public static Rules Open(string folder, bool firstRun)
     {
         var path = Path.Combine(folder, FileName);
@@ -116,9 +139,14 @@ internal static class ConfigFile
             finally { File.Delete(temp); }
         }
 
+        return Rules.Parse(ReadText(path));
+    }
+
+    private static string ReadText(string path)
+    {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length is < 2 or > 65536) throw new InvalidDataException("Tamaño JSON fuera de rango.");
         using var reader = new StreamReader(stream, new UTF8Encoding(false, true));
-        return Rules.Parse(reader.ReadToEnd());
+        return reader.ReadToEnd();
     }
 }

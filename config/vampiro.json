@@ -1,5 +1,5 @@
 {
- "version":1, "mode":"observe", "race":"vampiro",
+ "version":1, "mode":"active", "race":"vampiro",
  "blood":{"initial":50,"capacity":100,"decayOnlineSeconds":60,"normalKill":1,"bossKill":10},
  "drain":{"baseBps":200,"criticalBps":500,"criticalAtOrBelowPercent":25,"capRollingSecond":10,"pvp":false},
  "night":{"heal":1,"periodSeconds":5},

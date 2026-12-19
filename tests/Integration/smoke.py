@@ -145,7 +145,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.12.1.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.2.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -201,14 +201,15 @@ def smoke(lab):
             return con.execute("SELECT ID FROM Users WHERE Username=?",(name,)).fetchone()[0]
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
+        check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.12.1-dev .*observe")
+        cmd("estado","ORIGINS 0.12.2-dev .*active")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.12.1-dev")
+            one.until("ORIGINS 0.12.2-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -245,7 +246,7 @@ def smoke(lab):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.12.1-dev")
+                    one.until("ORIGINS 0.12.2-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -264,7 +265,7 @@ def smoke(lab):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.12.1-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.2-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -284,7 +285,7 @@ def smoke(lab):
         cmd("estado","suspendido")
         check(config.read_text()=='{"mode":',"el inicio con error no sobrescribe el fichero")
         with connect("OriginsCuatro"):
-            config.write_text(original)
+            config.write_text(json.dumps(dict(json.loads(original),mode="observe")))
             cmd("recargar","configuración validada")
             time.sleep(1.6)
             cmd("prueba",r"\+2 HP teóricos")
@@ -372,7 +373,7 @@ def smoke(lab):
                 time.sleep(.5)
                 check(sql("select xp from profile where account_id=?",(last_lab,))==[(before+5,)],
                       "enemigo de estatua excluido de la recompensa")
-            # Activación deliberada del puente HP: no habilitarlo por defecto.
+            # Volver a active tras probar observe explícito.
             active=json.loads(config.read_text())
             active["mode"]="active"
             config.write_text(json.dumps(active))
@@ -742,12 +743,18 @@ def smoke(lab):
             admin.command("/origins diagnostico")
             admin.until("ORIGINS | modo active")
             for denied in (admin,target,elevated):
-                for operation in ("perfil OrigenRaza1","xp OrigenRaza1 100","puntos OrigenRaza1 1","recurso OrigenRaza1 80","noches OrigenRaza1 10"):
+                for operation in ("modo observe","perfil OrigenRaza1","xp OrigenRaza1 100","puntos OrigenRaza1 1","recurso OrigenRaza1 80","noches OrigenRaza1 10"):
                     denied.command("/originsowner "+operation)
                     denied.until("Solo grupo owner")
                 denied.command("/origins owner perfil OrigenRaza1")
                 denied.until("Solo grupo owner")
             check(owner_values()==before,"owner: administrador, superadmin y jugador no pueden mutar ni consultar el perfil")
+            check(json.loads(config.read_text())["mode"]=="active","modo protegido de administradores")
+            for mode in ("observe","active"):
+                owner.command("/originsowner modo "+mode)
+                owner.until("OWNER modo guardado: "+mode)
+                cmd("estado","ORIGINS 0.12.2-dev .*"+mode)
+                check(json.loads(config.read_text())["mode"]==mode,"modo persistente desde el juego: "+mode)
             owner.command("/origins owner perfil OrigenRaza1")
             owner.until("OWNER perfil | vampiro")
             owner.command("/originsowner xp OrigenRaza1 123")

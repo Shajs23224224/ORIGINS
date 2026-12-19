@@ -103,6 +103,18 @@ internal sealed class Runtime(string folder, Action<Exception>? onStorageError =
     public void Mark(Signal signal) => Interlocked.Increment(ref _counters[(int)signal]);
     public long Read(Signal signal) => Interlocked.Read(ref _counters[(int)signal]);
 
+    public void SetMode(string mode)
+    {
+        lock (_changes)
+        {
+            ObjectDisposedException.ThrowIf(_disposed,this);
+            if (_config==null || Profiles==null) throw new InvalidOperationException("ORIGINS suspendido.");
+            var next=ConfigFile.SetMode(folder,mode);
+            Profiles.SetBloodEnabled(next.Mode=="active");
+            Volatile.Write(ref _config,next);
+        }
+    }
+
     public void Load(bool startup)
     {
         lock (_changes)
