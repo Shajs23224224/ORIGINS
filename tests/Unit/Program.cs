@@ -68,6 +68,32 @@ Test("Genética: siete calidades originales y aislamiento de penalizaciones", ()
     Assert(GeneticsEngine.Attribute(100,10,20,-5,20,GeneticQuality.Divine)==150);
     Assert(GeneticsEngine.Attribute(100,10,20,-5,20,GeneticQuality.Common)==145);
 });
+Test("Genética: matriz de 70 combinaciones raciales y precisión", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    int[] rolls=[0,1000,7000,8500,9400,9800,9980];
+    int count=0;
+    foreach(var race in Races.All.Values)
+    foreach(var quality in Enum.GetValues<GeneticQuality>())
+    {
+        var state=Races.Choose(p,race.Id,true,rules,rolls[(int)quality]).Next;
+        Assert(state.Evolution.GeneticQuality==(int)quality);
+        Assert(GeneticsEngine.Trait(race.Id)!="Sin rasgo");
+        foreach(var ability in AbilityCatalog.ForRace(race.Id).Where(a=>a.Kind!=AbilityKind.Pasiva))
+        {
+            var neutral=state with { Evolution=state.Evolution with { GeneticQuality=1 } };
+            var baseline=AbilityCatalog.Terms(neutral,ability,rules);
+            var actual=AbilityCatalog.Terms(state,ability,rules);
+            Assert(actual.Cost==baseline.Cost&&actual.Cooldown==baseline.Cooldown);
+            Assert(actual.Duration==(int)Math.Round(GeneticsEngine.Advantage(baseline.Duration,quality),MidpointRounding.AwayFromZero));
+        }
+        double fraction=0;int total=0;
+        for(int i=0;i<100;i++) total+=GeneticsEngine.Accumulate(ref fraction,GeneticsEngine.Advantage(1,quality));
+        Assert(total==GeneticsEngine.BasisPoints(quality)/100);
+        count++;
+    }
+    Assert(count==70);
+});
 Test("Calendario lunar conserva noches tras reinicio", () =>
 {
     string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
