@@ -229,7 +229,10 @@ def smoke(lab,copper=False):
                             if slot==v.slot:
                                 packets.append((t,n))
                                 if t==66:
-                                    hp=min(100,hp+n)
+                                    hp_log=cmd(prefix+"hp-read","HP "+name)
+                                    actual=int(re.search(r"HP "+name+r" (\d+)/100",hp_log).group(1))
+                                    print("ACK",sword,"previous",hp,"server",actual,"packet",n,flush=True)
+                                    hp=min(100,actual+n)
                                     v.send(16,struct.pack("<Bhh",v.slot,hp,100))
                         if t==82:
                             print("CHAT",d.decode("utf8","replace")[-170:],flush=True)
@@ -263,7 +266,7 @@ def smoke(lab,copper=False):
                         time.sleep(.13)
                         if kills==3:break
                     query("/recurso","Tasas teóricas")
-                    print("DAY_END",sword,hp,cmd(prefix+"hp",f"HP {name} {hp}/100"),flush=True)
+                    print("DAY_END",sword,hp,cmd(prefix+"hp","HP "+name),flush=True)
                     cmd(prefix+"hp-night","HP "+name)
                     start=time.monotonic()
                     while time.monotonic()-start<11:
@@ -271,7 +274,8 @@ def smoke(lab,copper=False):
                         record(t,d)
                         if t in (35,66):print("NIGHT",sword,round(time.monotonic()-start,2),packets,hp,flush=True)
                     query("/recurso","Tasas teóricas")
-                    print("END",sword,hp,cmd(prefix+"hp",f"HP {name} {hp}/100"),flush=True)
+                    print(cmd("diagnostico","Curación enviada"),flush=True)
+                    print("END",sword,hp,cmd(prefix+"hp","HP "+name),flush=True)
         return
     with run(lab,1,clients) as (cmd,connect):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")

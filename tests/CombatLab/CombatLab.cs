@@ -38,7 +38,7 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
             if(first==null || last==null) throw new InvalidOperationException("Jugadores de laboratorio ausentes.");
             if(request.Mode.StartsWith("hp",StringComparison.Ordinal))
             {
-                Main.dayTime=request.Mode!="hp-night";
+                if(request.Mode!="hp-read") Main.dayTime=request.Mode!="hp-night";
                 if(request.Mode=="hp-jungle") last.TPlayer.ZoneJungle=true;
                 Console.WriteLine($"[OriginsCombatLab] HP {last.Name} {last.TPlayer.statLife}/{last.TPlayer.statLifeMax}");
                 return;
