@@ -1089,6 +1089,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var action=args.FirstOrDefault()?.ToLowerInvariant();
         if(action is null or "ayuda")
         {
+            caller.SendInfoMessage("/originsowner calidad <cuenta> inferior|comun|superior|noble|ancestral|primordial|divina");
             caller.SendInfoMessage("/originsowner modo active|observe (global y persistente)");
             caller.SendInfoMessage("/originsowner perfil <cuenta> | xp <cuenta> <cantidad> | puntos <cuenta> <cantidad>");
             caller.SendInfoMessage("/originsowner recurso <cuenta> <0..100> | noches <cuenta> <cantidad> (vampiro). Cuentas conectadas.");
@@ -1112,7 +1113,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             }
             return;
         }
-        if(action is not ("perfil" or "xp" or "puntos" or "recurso" or "noches")||args.Count!=(action=="perfil"?2:3))
+        if(action is not ("perfil" or "xp" or "puntos" or "recurso" or "noches" or "calidad")||args.Count!=(action=="perfil"?2:3))
         { caller.SendErrorMessage("Uso: /originsowner ayuda.");return; }
         var matches=Host.Players.Where(x=>x is { RealPlayer:true,IsLoggedIn:true,Active:true,Account:not null }&&
             string.Equals(x.Account.Name,args[1],StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
@@ -1124,12 +1125,18 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(action=="perfil")
         {
             Info($"OWNER actor={actor} objetivo={profile.AccountId} acción=perfil");
-            caller.SendInfoMessage($"OWNER perfil | {state.Race} | nivel {state.Level} | XP {state.Xp} | libres {state.FreePoints} | recurso {RacialSkills.Resource(state)} | noches {state.Evolution.LunarNights}");
+            caller.SendInfoMessage($"OWNER perfil | {state.Race} | calidad {GeneticsEngine.Name((GeneticQuality)state.Evolution.GeneticQuality)} | nivel {state.Level} | XP {state.Xp} | libres {state.FreePoints} | recurso {RacialSkills.Resource(state)} | noches {state.Evolution.LunarNights}");
             return;
         }
         if(rules.Mode!="active"||view.BloodDue)
         { caller.SendErrorMessage("Requiere modo active y perfil al día.");return; }
-        if(!int.TryParse(args[2],System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out int amount))
+        int amount;
+        if(action=="calidad")
+        {
+            amount=Races.Normalize(args[2]) switch { "inferior"=>0,"comun"=>1,"superior"=>2,"noble"=>3,"ancestral"=>4,"primordial"=>5,"divina"=>6,_=>-1 };
+            if(amount<0) { caller.SendErrorMessage("Calidad inválida. Consulta /originsowner ayuda.");return; }
+        }
+        else if(!int.TryParse(args[2],System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out amount))
         { caller.SendErrorMessage("Cantidad inválida.");return; }
         var (change,reason)=console
             ?OwnerOperations.PrepareConsole(profile,rules,action,amount)
