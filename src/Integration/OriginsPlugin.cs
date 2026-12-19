@@ -1239,7 +1239,6 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(action=="primordial"&&state.Race=="vampiro") { VampireFor(p,args.Parameters);return; }
         if(action=="lista"&&args.Parameters.Count<=1)
         {
-            if(state.Race=="demonio") p.SendInfoMessage($"Dominio infernal | +25% daño en Inframundo | {(core.Config?.Mode=="active"&&CanDamage(p)&&Underworld(p.TPlayer)?"activo":"inactivo")}.");
             ShowXp(p,state);
             if(state.Race=="vampiro")
             {
@@ -1361,6 +1360,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 p.SendInfoMessage($"{spec.Resource}: {RacialSkills.Resource(state)}/100 | {spec.SkillName}");
             if(state.Race=="vampiro" && core.Config is { } rules) BloodStatus(p,view,rules);
             if(state.Race=="demonio") p.SendInfoMessage($"Pasiva infernal | lava, bloques calientes y En llamas | {(core.Config?.Mode=="active"&&CanInfernal(p)?"Piel de obsidiana automática":"pausada")}");
+            if(state.Race=="demonio") p.SendInfoMessage($"Dominio infernal | +25% daño en Inframundo | {(core.Config?.Mode=="active"&&CanDamage(p)&&Underworld(p.TPlayer)?"activo":"inactivo")}.");
             ShowXp(p,state);
             if(state.Race=="slime") p.SendInfoMessage($"Absorciones registradas: {state.Attributes.Where(x=>x.Key.StartsWith("abs_",StringComparison.Ordinal)).Sum(x=>(long)x.Value)}");
         }
