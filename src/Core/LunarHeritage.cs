@@ -4,11 +4,13 @@ internal enum LunarEvent { None, BloodMoon, PumpkinMoon, FrostMoon, Eclipse, Hal
 internal readonly record struct LunarBonus(double Damage,double DrainMultiplier,int DrainBps,double Regeneration,double DefensePercent,int DefenseFlat,double Resistance,bool SuspendBlood,bool IgnoreSun);
 internal static class LunarHeritage
 {
-    // Diminishing returns after 100 nights; cap effective age at 1000.
+    // Each completed block of 10,000 nights reduces future increments by 1%.
     public static double EffectiveAge(long nights)
     {
-        double n=Math.Max(0,nights);
-        return Math.Min(1000,n<=100?n:100+900*(1-Math.Exp(-(n-100)/900)));
+        long n=Math.Max(0,nights);
+        long blocks=n/10000;
+        double factor=Math.Pow(0.99,blocks);
+        return 1000000d*(1-factor)+(n%10000)*factor;
     }
     public static LunarBonus Calculate(long nights,LunarEvent active)
     {
