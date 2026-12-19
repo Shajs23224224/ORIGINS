@@ -183,7 +183,7 @@ Test("No muerto: prioridad sagrada, Shadow, Ninja y Cerebro; no acumula eventos"
     var ninja=sent.Failed(1500);
     Assert(ninja.Stage==2&&ninja.Flag==1&&!ninja.Due(2199)&&ninja.Due(2200));
     var brain=ninja.Sent(2200).Failed(2300);
-    Assert(brain.Stage==3&&brain.Flag==3&&brain.Due(3000));
+    Assert(brain.Stage==3&&brain.Flag==4&&brain.Due(3000));
     Assert(brain.Sent(3000).Failed(3100).Stage==3);
 });
 Test("No muerto: vigor, bajas nocturnas, resistencia y habilidades originales", () =>

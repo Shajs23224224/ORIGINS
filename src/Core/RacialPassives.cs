@@ -139,7 +139,7 @@ internal readonly record struct NecroticFallback(int Stage,long NextAt,bool Atte
     public const int BuffGraceMs=400;
     public const int PulseMs=800;
     public static NecroticFallback Start(long now)=>new(0,now+BuffGraceMs,false);
-    public int Flag=>Stage switch {1=>2,2=>1,3=>3,_=>0};
+    public int Flag=>Stage switch {1=>2,2=>1,3=>4,_=>0};
     public string Name=>Stage switch {1=>"Shadow Dodge",2=>"Ninja Dodge",3=>"Cerebro de la Confusión",_=>"Protección sagrada"};
     public NecroticFallback ObserveBuff(long now,bool present)=>
         Stage==0&&!present&&now>=NextAt?new(1,now,false):this;
