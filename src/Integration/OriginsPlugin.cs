@@ -746,14 +746,14 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(race.Id=="vampiro")
             {
                 BloodStatus(p,view.Value,rules);
-                string reason=rules.Mode!="active"?"modo observe":
+                string drainStatus=rules.Mode!="active"?"modo observe":
                     !Main.ServerSideCharacter?"SSC inactivo":!p.HasPermission("origins.skill")?"falta origins.skill":
                     !Living(p)?"sin vida":p.TPlayer.hostile?"PvP activo":profile.State.Blood<=0?"sin sangre":
                     view.Value.BloodDue?"guardado pendiente":!CanHeal(p)?"sincronización de personaje pendiente":
                     life.Sync.Blocked?"confirmación incierta, bloqueado durante esta vida":
                     life.Sync.Pending!=null?"esperando confirmación":p.TPlayer.statLife>=p.TPlayer.statLifeMax?"vida completa":
                     "listo para golpes PvE válidos";
-                p.SendInfoMessage("Drenaje | "+reason);
+                p.SendInfoMessage("Drenaje | "+drainStatus);
             }
             p.SendInfoMessage("Consulta /habilidades o /habilidad lista.");
             return;
