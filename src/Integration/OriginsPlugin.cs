@@ -207,6 +207,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private const string Permission = "origins.admin";
     private readonly Pulse _pulse = new(1000);
     private readonly Pulse _infernalPulse = new(500);
+    // Eligible demons are cached during the existing 500 ms profile refresh.
+    // Check the actual liquid collision every game update, not a client biome flag.
+    private readonly record struct LavaContact(int Slot,long Epoch,bool Touching,long Entries);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,LavaContact> _lavaContacts=new();
+    private long _lavaEntries,_lavaReinforcements;
     private readonly object _life = new();
     private volatile Runtime? _core;
     private Subscriptions? _subscriptions;
@@ -345,6 +350,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         HealthUpdate(core);
         long tick=Environment.TickCount64;
         if(_infernalPulse.Due(tick)) InfernalProtectionUpdate(core);
+        UpdateLavaContacts(core);
         if (!_pulse.Due(tick)) return;
         LunarProtectionUpdate(core);
         _day = Main.dayTime;
@@ -584,7 +590,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(Host.Players[pair.Key] is not { } player||!CanInfernal(player)||
                 player.Account?.ID!=pair.Value.AccountId||
                 core.Profiles?.Inspect(pair.Key,Identity(player)) is not { Error:false,Saved:{ } profile } view||
-                view.Session!=pair.Value) continue;
+                view.Session!=pair.Value||profile.State.Race!="demonio")
+            { _lavaContacts.TryRemove(pair.Value,out _); continue; }
             ApplyInfernalProtection(player,profile.State);
         }
     }
@@ -594,12 +601,53 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(_core?.Config?.Mode!="active"||!CanInfernal(player)) return;
         int buff=RacialPassives.InfernalBuff(state);
         if(buff==0) return;
+        if(_tokens.TryGetValue(player.Index,out var token)&&_lifeEpoch.TryGetValue(token,out long epoch))
+            _lavaContacts.TryAdd(token,new(player.Index,epoch,false,0));
+        SendInfernalBuff(player,buff,false);
+    }
+    private static void SendInfernalBuff(TSPlayer player,int buff,bool entry)
+    {
         var native=player.TPlayer;
+        int remaining=0;
         for(int i=0;i<native.buffType.Length;i++)
-            if(native.buffType[i]==buff&&native.buffTime[i]>RacialPassives.InfernalRefreshTicks) return;
-        // Grant the actual native buff, not HP refunds. A six-second lease
-        // renewed before expiry tolerates latency; longer potions are preserved.
-        player.SetBuff(buff,RacialPassives.InfernalDurationTicks);
+            if(native.buffType[i]==buff) remaining=Math.Max(remaining,native.buffTime[i]);
+        if(!entry&&remaining>RacialPassives.InfernalRefreshTicks) return;
+        // Prevent the first contact hit via the normal preemptive buff. On entry,
+        // immediately resend the real effect without shortening a longer potion.
+        player.SetBuff(buff,Math.Max(remaining,RacialPassives.InfernalDurationTicks));
+    }
+    private static bool TouchesLava(Player native)
+    {
+        var pos=native.position;
+        if(!RacialPassives.ValidLiquidHitbox(pos.X,pos.Y,native.width,native.height,Main.maxTilesX,Main.maxTilesY)) return false;
+        return Collision.LavaCollision(pos,native.width,native.height);
+    }
+    private void UpdateLavaContacts(Runtime core)
+    {
+        if(core.Config?.Mode!="active")
+        {
+            if(!_lavaContacts.IsEmpty) _lavaContacts.Clear();
+            return;
+        }
+        foreach(var pair in _lavaContacts)
+        {
+            var previous=pair.Value; var token=pair.Key;
+            if(!_tokens.TryGetValue(previous.Slot,out var current)||current!=token||
+                !_lifeEpoch.TryGetValue(token,out long epoch)||epoch!=previous.Epoch||
+                Host.Players[previous.Slot] is not { } player||!CanInfernal(player)||
+                player.Account?.ID!=token.AccountId)
+            { _lavaContacts.TryRemove(token,out _); continue; }
+            bool touching=TouchesLava(player.TPlayer);
+            // Native flag is refreshed only while the server's collision detects
+            // lava; never clear vanilla gear/other buff immunity on leaving.
+            if(touching) player.TPlayer.lavaImmune=true;
+            if(touching==previous.Touching) continue;
+            var next=previous with { Touching=touching, Entries=previous.Entries+(touching?1:0) };
+            if(!_lavaContacts.TryUpdate(token,next,previous)||!touching) continue;
+            Interlocked.Increment(ref _lavaEntries);
+            SendInfernalBuff(player,BuffID.ObsidianSkin,true);
+            Interlocked.Increment(ref _lavaReinforcements);
+        }
     }
 
     // The resistance attribute unlocks the single native Endurance buff at
@@ -646,6 +694,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         _protectionLosses.TryRemove(token,out _);
         _damageReports.TryRemove(token,out _);
         _damageText.TryRemove(token,out _);
+        _lavaContacts.TryRemove(token,out _);
     }
 
     // TShock validates packet 117 first. Require a recently reported pre-hit HP,
@@ -1360,7 +1409,13 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 p.SendInfoMessage($"{spec.Resource}: {RacialSkills.Resource(state)}/100 | {spec.SkillName}");
             if(state.Race=="vampiro" && core.Config is { } rules) BloodStatus(p,view,rules);
             if(state.Race=="demonio") p.SendInfoMessage($"Pasiva infernal | lava, bloques calientes y En llamas | {(core.Config?.Mode=="active"&&CanInfernal(p)?"Piel de obsidiana automática":"pausada")}");
-            if(state.Race=="demonio") p.SendInfoMessage($"Dominio infernal | +25% daño en Inframundo | {(core.Config?.Mode=="active"&&CanDamage(p)&&Underworld(p.TPlayer)?"activo":"inactivo")}.");
+            if(state.Race=="demonio")
+            {
+                p.SendInfoMessage($"Dominio infernal | +25% daño en Inframundo | {(core.Config?.Mode=="active"&&CanDamage(p)&&Underworld(p.TPlayer)?"activo":"inactivo")}.");
+                if(core.Config?.Mode=="active"&&CanInfernal(p)&&_lavaContacts.TryGetValue(view.Session,out var lava))
+                    p.SendInfoMessage($"Contacto con lava | {(lava.Touching?"detectado; inmunidad reforzada":"sin contacto")} | entradas {lava.Entries}");
+                else p.SendInfoMessage("Contacto con lava | detección pausada");
+            }
             ShowXp(p,state);
             if(state.Race=="slime") p.SendInfoMessage($"Absorciones registradas: {state.Attributes.Where(x=>x.Key.StartsWith("abs_",StringComparison.Ordinal)).Sum(x=>(long)x.Value)}");
         }
@@ -1496,7 +1551,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.11-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.12-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
@@ -1518,6 +1573,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     p.SendInfoMessage($"Sesiones {core.Profiles?.Count ?? 0} | entradas {core.Read(Signal.Login)} | logout {core.Read(Signal.Logout)} | salidas {core.Read(Signal.Leave)} | pulsos {core.Read(Signal.Pulse)}");
                     p.SendInfoMessage($"Señales | apariciones {core.Read(Signal.Spawn)} | muertes {core.Read(Signal.Death)} | golpes {core.Read(Signal.Strike)} | bajas NPC {core.Read(Signal.NpcKilled)} | errores {core.Read(Signal.Fault)}");
                     p.SendInfoMessage($"Combate validado {Interlocked.Read(ref _validHits)} | bajas verificadas {Interlocked.Read(ref _validKills)} | habilidades enviadas {Interlocked.Read(ref _buffs)} | cola rechazada {Interlocked.Read(ref _rewardRejected)}");
+                    p.SendInfoMessage($"Lava racial | entradas detectadas {Interlocked.Read(ref _lavaEntries)} | refuerzos {Interlocked.Read(ref _lavaReinforcements)}");
                     p.SendInfoMessage($"Daño ORIGINS | golpes aumentados {Interlocked.Read(ref _damageBoosted)} | NPC sincronizados {Interlocked.Read(ref _damageSynced)} | textos {Interlocked.Read(ref _damageTexts)}");
                     p.SendInfoMessage($"Curación enviada {Interlocked.Read(ref _healSent)} | sincronizadas {Interlocked.Read(ref _healConfirmed)} | HP {Interlocked.Read(ref _hpConfirmed)} | inciertas {Interlocked.Read(ref _healUnknown)} | rechazadas {Interlocked.Read(ref _healRejected)}");
                     p.SendInfoMessage($"Protección racial | HP compensados confirmados {Interlocked.Read(ref _protectedHp)}");
@@ -1566,7 +1622,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 _subscriptions?.Dispose();
                 _subscriptions = null;
                 core?.Dispose();
-                _choices.Clear(); _evolutions.Clear(); _tokens.Clear(); _lifeEpoch.Clear(); _health.Clear(); _hpReports.Clear(); _hurtEvidence.Clear(); _protectionLosses.Clear(); _damageReports.Clear(); _damageSync.Clear(); _damageText.Clear();
+                _choices.Clear(); _evolutions.Clear(); _tokens.Clear(); _lifeEpoch.Clear(); _health.Clear(); _hpReports.Clear(); _hurtEvidence.Clear(); _protectionLosses.Clear(); _damageReports.Clear(); _damageSync.Clear(); _damageText.Clear(); _lavaContacts.Clear();
                 while(_healHits.TryDequeue(out _)) {}
                 while(_completed.TryDequeue(out _)) {}
                 _worldReady = false;

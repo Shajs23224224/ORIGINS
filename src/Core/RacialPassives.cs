@@ -11,6 +11,10 @@ internal static class RacialPassives
     public static int InfernalBuff(Progress p)=>p.Race=="demonio"?Terraria.ID.BuffID.ObsidianSkin:0;
     public const int InfernalDurationTicks=360;
     public const int InfernalRefreshTicks=240;
+    // Bound the native collision query to a finite, legitimate world hitbox.
+    public static bool ValidLiquidHitbox(float x,float y,int width,int height,int tilesX,int tilesY) =>
+        float.IsFinite(x)&&float.IsFinite(y)&&width is >0 and <=512&&height is >0 and <=512&&
+        x>=0&&y>=0&&x+width<=tilesX*16d&&y+height<=tilesY*16d;
     public static string Stage(Progress p,Rules rules)
     {
         if(p.Race=="vampiro") return rules.Stages.Last(s=>s.Xp<=p.Xp).Id;

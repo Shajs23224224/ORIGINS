@@ -18,6 +18,7 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
     private Command? _command;
     private int _damageNpc=-1;
     private int _damageGeneration=-1;
+    private Microsoft.Xna.Framework.Vector2? _dryPosition;
     public override void Initialize()
     {
         _command=new Command(Handle,"originslab");
@@ -50,6 +51,40 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 Main.dayTime=request.Mode!="hp-night";
                 if(request.Mode=="hp-jungle") last.TPlayer.ZoneJungle=true;
                 Console.WriteLine($"[OriginsCombatLab] HP {last.Name} {last.TPlayer.statLife}/{last.TPlayer.statLifeMax}");
+                return;
+            }
+            if(request.Mode=="lava-enter")
+            {
+                var player=last.TPlayer;
+                _dryPosition=player.position;
+                // Use an actual naturally generated lava pool; no fake wet flag,
+                // no modifications to the world or client life.
+                Microsoft.Xna.Framework.Vector2? wet=null;
+                for(int y=Main.UnderworldLayer+8;y<Main.maxTilesY-10&&wet==null;y+=2)
+                    for(int x=100;x<Main.maxTilesX-100;x+=4)
+                    {
+                        var candidate=new Microsoft.Xna.Framework.Vector2(x*16,y*16);
+                        if(Collision.LavaCollision(candidate,player.width,player.height)&&
+                            !Collision.SolidCollision(candidate,player.width,player.height))
+                        { wet=candidate;break; }
+                    }
+                if(wet==null) throw new InvalidOperationException("No se encontró piscina natural de lava.");
+                player.position=wet.Value; player.velocity=Microsoft.Xna.Framework.Vector2.Zero;
+                Console.WriteLine($"LAVA_CONTACT {Collision.LavaCollision(player.position,player.width,player.height)}");
+                return;
+            }
+            if(request.Mode=="lava-exit")
+            {
+                var player=last.TPlayer;
+                if(_dryPosition==null) throw new InvalidOperationException("Posición seca ausente.");
+                player.position=_dryPosition.Value; player.velocity=Microsoft.Xna.Framework.Vector2.Zero;
+                Console.WriteLine($"LAVA_CONTACT {Collision.LavaCollision(player.position,player.width,player.height)}");
+                return;
+            }
+            if(request.Mode=="lava-status")
+            {
+                var player=last.TPlayer;
+                Console.WriteLine($"LAVA_STATUS {Collision.LavaCollision(player.position,player.width,player.height)} IMMUNE {player.lavaImmune}");
                 return;
             }
             if(request.Mode=="damage-read")

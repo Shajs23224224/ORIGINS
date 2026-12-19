@@ -128,3 +128,6 @@ El demonio recibe Piel de obsidiana nativa desde nivel 1, con inmunidad del clie
 
 ### 0.12.11-dev: daño real y Dominio infernal
 Fuerza conserva sus valores y añade sincronización del HP del enemigo y texto de combate confirmado. El demonio recibe +25% de daño PvE exclusivamente en el Inframundo, multiplicativo con Fuerza. Consulta `/atributos dano`. Reemplaza la DLL con el servidor detenido y conserva SQLite v8. Ver [contrato y límites](docs/CIERRE-FASE-12.md).
+
+### 0.12.12-dev: contacto con lava
+El demonio detecta colisión real con lava en el servidor, refuerza la inmunidad nativa inmediatamente al entrar y verifica el contacto durante cada actualización. Mantiene la protección preventiva y Dominio infernal. Consulta /perfil. No requiere migraciones de datos.

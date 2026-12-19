@@ -151,6 +151,15 @@ Test("Fuerza 99 y Dominio infernal: multiplicadores, genética, límites y salid
     Assert(!RacialEffects.InUnderworld(19200,1000,1200));
     Assert(!RacialEffects.InUnderworld(double.NaN,1000,1200));
 });
+Test("Lava: solo hitboxes finitos dentro del mundo alcanzan la colisión nativa", () =>
+{
+    Assert(RacialPassives.ValidLiquidHitbox(160,320,20,42,4200,1200));
+    Assert(!RacialPassives.ValidLiquidHitbox(float.NaN,320,20,42,4200,1200));
+    Assert(!RacialPassives.ValidLiquidHitbox(160,float.PositiveInfinity,20,42,4200,1200));
+    Assert(!RacialPassives.ValidLiquidHitbox(-1,320,20,42,4200,1200));
+    Assert(!RacialPassives.ValidLiquidHitbox(160,19200,20,42,4200,1200));
+    Assert(!RacialPassives.ValidLiquidHitbox(160,320,0,42,4200,1200));
+});
 Test("Demonio: inmunidad nativa a lava y bloques calientes desde nivel 1, sin furia", () =>
 {
     using var store=new ProfileStore(Db());var profile=Join(store,Player());
