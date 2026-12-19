@@ -60,10 +60,10 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 // Use an actual naturally generated lava pool; no fake wet flag,
                 // no modifications to the world or client life.
                 Microsoft.Xna.Framework.Vector2? wet=null;
-                for(int y=Main.UnderworldLayer+8;y<Main.maxTilesY-10&&wet==null;y+=2)
-                    for(int x=100;x<Main.maxTilesX-100;x+=4)
+                for(int tileY=Main.UnderworldLayer+8;tileY<Main.maxTilesY-10&&wet==null;tileY+=2)
+                    for(int tileX=100;tileX<Main.maxTilesX-100;tileX+=4)
                     {
-                        var candidate=new Microsoft.Xna.Framework.Vector2(x*16,y*16);
+                        var candidate=new Microsoft.Xna.Framework.Vector2(tileX*16,tileY*16);
                         if(Collision.LavaCollision(candidate,player.width,player.height)&&
                             !Collision.SolidCollision(candidate,player.width,player.height))
                         { wet=candidate;break; }
