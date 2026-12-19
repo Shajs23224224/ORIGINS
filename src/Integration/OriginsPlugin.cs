@@ -899,7 +899,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         _hurtEvidence[token]=new(epoch,pre.Hp,pre.Max,args.Damage*(args.Critical?2:1),pre.Serial,now,endurance,attackerToken,attackerEpoch,attackerSlot);
     }
 
-    private static bool HostileDamageSource(Player player,Terraria.DataStructures.PlayerDeathReason reason,int damage)
+    private static bool HostileDamageSource(Player player,Terraria.DataStructures.PlayerDeathReason? reason,int damage)
     {
         if(reason==null||reason._sourceCustomReason!=null||reason._sourceOtherIndex!=-1||
             reason._sourcePlayerIndex is >=0 and <255) return false;
