@@ -134,7 +134,9 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private long _epoch;
     private sealed class HealthLife(long epoch)
     {
-        public bool PendingVampireDrain;
+        public bool PendingVampireDrain, PendingProtection;
+        public double ProtectionFraction;
+        public long ProtectedHp;
         public long Hits,DrainHp,RecoveryHp,Uncertain;
         public double RecoveryFraction, KillFraction;
         public readonly long Epoch=epoch;
@@ -142,6 +144,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
         public readonly AbilityLife Abilities=new();
         public long SeenReport;
     }
+    private readonly record struct HurtEvidence(long Epoch,int Before,int Max,int RawLimit,long Serial,long At);
+    private readonly record struct ProtectionLoss(int Slot,long Epoch,int Hp,int Max,int Loss,long Serial,long At);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,HurtEvidence> _hurtEvidence=new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,ProtectionLoss> _protectionLosses=new();
+    private long _protectedHp;
     private readonly record struct HpReport(long Epoch,int Hp,int Max,long At,long Serial);
     private readonly record struct HealHit(int Slot,Session Token,long Epoch,int Damage,bool Kill,bool Boss,long At);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,HealthLife> _health=new();
@@ -217,6 +224,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                            () => GetDataHandlers.PlayerSpawn.UnRegister(Spawn));
                 hooks.Bind(() => GetDataHandlers.PlayerHP.Register(ReportedHp, HandlerPriority.Lowest),
                            () => GetDataHandlers.PlayerHP.UnRegister(ReportedHp));
+                hooks.Bind(() => GetDataHandlers.PlayerDamage.Register(ReportedHurt, HandlerPriority.Lowest),
+                           () => GetDataHandlers.PlayerDamage.UnRegister(ReportedHurt));
                 _subscriptions = hooks;
                 try
                 {
@@ -436,8 +445,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
             Interlocked.Increment(ref _rewardRejected);
     }
 
-    // Native buffs are understood by stock Terraria clients; no arbitrary statLife
-    // writes or incoming damage refunds. Short refresh expires after eligibility ends.
+    // Retain native mobility but do not create ironskin/endurance buffs from
+    // race points. Protection below uses confirmed nonlethal PvE loss.
     private void LunarProtectionUpdate(Runtime core)
     {
         if(core.Config?.Mode!="active") return;
@@ -446,10 +455,6 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(Host.Players[pair.Key] is not { } p||!CanHeal(p)||
                 core.Profiles?.Inspect(pair.Key,Identity(p)) is not { Error:false,Saved:{ } profile } view||
                 view.Session!=pair.Value||!Races.Known(profile.State.Race)) continue;
-            var bonus=RacialEffects.Protection(profile.State,CurrentLunarEvent());
-            var protection=LunarHeritage.NativeProtection(p.TPlayer.statDefense,bonus);
-            if(protection.Ironskin) RefreshNativeProtection(p,BuffID.Ironskin);
-            if(protection.Endurance) RefreshNativeProtection(p,BuffID.Endurance);
             if(AttributeEngine.Speed(profile.State)>=25) RefreshNativeProtection(p,BuffID.Swiftness);
         }
     }
@@ -469,6 +474,51 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(old.Sync.Pending!=null) Interlocked.Increment(ref _healUnknown);
         }
         _hpReports.TryRemove(token,out _);
+        _hurtEvidence.TryRemove(token,out _);
+        _protectionLosses.TryRemove(token,out _);
+    }
+
+    // TShock validates packet 117 first. Require a recently reported pre-hit HP,
+    // an identifiable nearby hostile entity, and then a post-hit HP loss.
+    private void ReportedHurt(object? sender,GetDataHandlers.PlayerDamageEventArgs args)
+    {
+        var p=args.Player;
+        if(p==null||!_tokens.TryGetValue(p.Index,out var token)) return;
+        // A distinct damage message invalidates any unsent earlier compensation.
+        _hurtEvidence.TryRemove(token,out _);
+        _protectionLosses.TryRemove(token,out _);
+        if(args.Handled||args.ID!=p.Index||args.PVP||args.Damage<=0||args.Damage>5000||
+            _core?.Config?.Mode!="active"||!_worldReady||!CanHeal(p)||
+            p.Account?.ID!=token.AccountId||!_lifeEpoch.TryGetValue(token,out long epoch)||
+            !_hpReports.TryGetValue(token,out var pre)||pre.Epoch!=epoch) return;
+        long now=Environment.TickCount64;
+        if(now-pre.At>1000||pre.Hp!=p.TPlayer.statLife||pre.Max!=p.TPlayer.statLifeMax||
+            !HostileDamageSource(p.TPlayer,args.PlayerDeathReason,args.Damage)) return;
+        _hurtEvidence[token]=new(epoch,pre.Hp,pre.Max,args.Damage*(args.Critical?2:1),pre.Serial,now);
+    }
+
+    private static bool HostileDamageSource(Player player,Terraria.DataStructures.PlayerDeathReason reason,int damage)
+    {
+        if(reason==null||reason._sourceCustomReason!=null||reason._sourceOtherIndex!=-1||
+            reason._sourcePlayerIndex is >=0 and <255) return false;
+        // NPC indices are server-known; use expanded collision proximity to allow lag/knockback.
+        int index=reason._sourceNPCIndex;
+        if(index>=0&&index<Main.maxNPCs)
+        {
+            var npc=Main.npc[index];
+            if(npc is { active:true }&&!npc.friendly&&!npc.townNPC&&npc.damage>0&&damage<=2L*npc.damage&&
+                Microsoft.Xna.Framework.Vector2.DistanceSquared(player.Center,npc.Center)<=
+                Math.Pow(Math.Max(npc.width,npc.height)*.5+128,2)) return true;
+        }
+        // Projectile local indices depend on the client. Require a matching
+        // nearby hostile server projectile instead of trusting that index.
+        if(reason.SourceProjectileType is int type && type>0)
+            foreach(var projectile in Main.projectile)
+                if(projectile is { active:true }&&projectile.hostile&&!projectile.friendly&&projectile.type==type&&
+                    projectile.damage>0&&damage<=2L*projectile.damage&&
+                    Microsoft.Xna.Framework.Vector2.DistanceSquared(player.Center,projectile.Center)<=
+                    Math.Pow(Math.Max(projectile.width,projectile.height)*.5+192,2)) return true;
+        return false;
     }
 
     // El evento es anterior al procesamiento de TShock: no cuenta como confirmación
@@ -480,7 +530,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
             p.IgnoreSSCPackets||args.Current<=0||args.Max<=0||args.Current>args.Max||
             !_tokens.TryGetValue(p.Index,out var token)||token.AccountId!=p.Account.ID||
             !_lifeEpoch.TryGetValue(token,out long epoch)) return;
-        _hpReports[token]=new(epoch,args.Current,args.Max,Environment.TickCount64,Interlocked.Increment(ref _reportSequence));
+        var report=new HpReport(epoch,args.Current,args.Max,Environment.TickCount64,Interlocked.Increment(ref _reportSequence));
+        _hpReports[token]=report;
+        if(_hurtEvidence.TryRemove(token,out var hit)&&hit.Epoch==epoch&&report.Serial>hit.Serial&&
+            _core?.Config?.Mode=="active"&&!p.TPlayer.hostile&&
+            DamageProtection.Matches(hit.At,report.At,hit.Before,hit.Max,p.TPlayer.statLife,report.Hp,report.Max,hit.RawLimit))
+            _protectionLosses[token]=new(p.Index,epoch,report.Hp,report.Max,hit.Before-report.Hp,report.Serial,report.At);
     }
 
     private static bool CanHeal(TSPlayer p) => p is { IsLoggedIn:true,RealPlayer:true,Active:true } &&
@@ -496,10 +551,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
         return life.Epoch==epoch?life:null;
     }
 
-    private void SendHeal(TSPlayer p,HealthLife life,HealthSync.Request? request,bool vampireDrain=false)
+    private void SendHeal(TSPlayer p,HealthLife life,HealthSync.Request? request,bool vampireDrain=false,bool protection=false)
     {
         if(request is not { } r) return;
         life.PendingVampireDrain=vampireDrain;
+        life.PendingProtection=protection;
         var sync=life.Sync;
         if(!CanHeal(p)||p.TPlayer.statLife!=r.Before||p.TPlayer.statLifeMax!=r.Max)
         { sync.Fail(); Interlocked.Increment(ref _healRejected); return; }
@@ -535,11 +591,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(rules?.Mode!="active")
         {
             while(_healHits.TryDequeue(out _)) Interlocked.Decrement(ref _healQueued);
+            _hurtEvidence.Clear(); _protectionLosses.Clear();
             // Conservar la cuarentena de solicitudes pendientes; cambiar de modo
             // no debe permitir otro envío incierto dentro de la misma vida.
             foreach(var entry in _health.Values)
             {
-                entry.Sync.Pause();
+                entry.Sync.Pause(); entry.ProtectionFraction=0;
                 if(entry.Sync.Pending!=null) { entry.Sync.Fail(); Interlocked.Increment(ref _healUnknown); }
             }
             return;
@@ -579,8 +636,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 {
                     Interlocked.Increment(ref _healConfirmed);
                     Interlocked.Add(ref _hpConfirmed,pending.Amount);
-                    if(life.PendingVampireDrain) life.DrainHp+=pending.Amount;
+                    if(life.PendingProtection)
+                    { life.ProtectedHp+=pending.Amount; Interlocked.Add(ref _protectedHp,pending.Amount); }
+                    else if(life.PendingVampireDrain) life.DrainHp+=pending.Amount;
                     else life.RecoveryHp+=pending.Amount;
+                    life.PendingProtection=false;
                     if(life.PendingVampireDrain)
                     {
                         life.PendingVampireDrain=false;
@@ -596,6 +656,25 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 }
             }
             if(sync.Expire(now)) { life.Uncertain++; Interlocked.Increment(ref _healUnknown); }
+        }
+        // Damage compensation is independent of regeneration and blood,
+        // but uses the same single confirmation channel. Never resurrect.
+        foreach(var pair in _protectionLosses)
+        {
+            var token=pair.Key; var loss=pair.Value;
+            if(!_protectionLosses.TryRemove(pair)) continue;
+            if(now-loss.At>DamageProtection.WindowMs||!_tokens.TryGetValue(loss.Slot,out var current)||current!=token||
+                Host.Players[loss.Slot] is not { } p||!CanHeal(p)||p.Account?.ID!=token.AccountId||
+                p.TPlayer.statLife!=loss.Hp||p.TPlayer.statLifeMax!=loss.Max||
+                !_hpReports.TryGetValue(token,out var report)||report.Serial!=loss.Serial||
+                core.Profiles?.Inspect(loss.Slot,Identity(p)) is not { Error:false,Saved:{ } profile } view||
+                view.Session!=token||!Races.Known(profile.State.Race)||HealthFor(token,loss.Epoch) is not { } life||
+                life.Sync.Pending!=null||life.Sync.Blocked) continue;
+            var bonus=RacialEffects.Protection(profile.State,lunar);
+            int amount=DamageProtection.Compensation(loss.Loss,p.TPlayer.statDefense,
+                Main.masterMode ? 1 : Main.expertMode ? .75 : .5,bonus,ref life.ProtectionFraction);
+            SendHeal(p,life,life.Sync.Protect(Interlocked.Increment(ref _healthSequence),
+                loss.Loss,amount,loss.Hp,loss.Max,now),protection:true);
         }
         // Procesar impactos del motor antes de regeneración periódica. Máximo 128
         // por actualización para no bloquear el hilo del juego.
@@ -910,7 +989,10 @@ public sealed class OriginsPlugin : TerrariaPlugin
             p.SendInfoMessage($"Vitalidad | curación x{AttributeEngine.HealingFactor(state):F3} | frecuencia x{AttributeEngine.RecoveryFrequency(state):F2} | pulso base +{AttributeEngine.VitalPulse(state):F2} HP/5s");
             var protection=RacialEffects.Protection(state,CurrentLunarEvent());
             p.SendInfoMessage($"Daño +{AttributeEngine.DamagePercent(state,false):F3}% | crítico +{AttributeEngine.DamagePercent(state,true):F3}% | absorción +{AttributeEngine.DrainBps(state)/100:F3} pp");
-            p.SendInfoMessage($"Defensa teórica +{protection.DefenseFlat:F3} | resistencia teórica {protection.Resistance:F3}% | velocidad teórica +{AttributeEngine.Speed(state):F3}% (buffs nativos discretos)");
+            p.SendInfoMessage($"Defensa racial +{protection.DefenseFlat:F3} | reducción {protection.Resistance:F3}% | velocidad +{AttributeEngine.Speed(state):F3}%");
+            p.SendInfoMessage("Protección racial PvE: compensa daño no letal validado, sin alterar el escudo vanilla.");
+            if(_health.TryGetValue(view.Value.Session,out var health))
+                p.SendInfoMessage($"HP protegidos confirmados esta vida: {health.ProtectedHp}");
             p.SendInfoMessage("Usa /atributos asignar <atributo> <cantidad>. Gasto permanente de puntos libres.");
             return;
         }
@@ -1042,7 +1124,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         p.SendInfoMessage($"Sangre {profile.State.Blood}/100 | etapa {stage} | {clock}{(profile.State.Blood==0?" | drenaje suspendido":"")}");
         var lunar=LunarHeritage.Calculate(profile.State.Evolution.LunarNights,LunarEvent.None);
         p.SendInfoMessage($"Herencia Lunar | {profile.State.Evolution.LunarNights} noches | daño +{lunar.Damage:F2}% | absorción +{lunar.DrainBps/100:F3} pp | regeneración x{lunar.Regeneration:F3}");
-        p.SendInfoMessage($"Defensa teórica +{lunar.DefenseFlat:F3} | resistencia teórica {lunar.Resistance:F3}% | cupo {RacialPassives.HealingCap(profile.State,rules)} HP/s | protección nativa limitada a Ironskin/Endurance.");
+        p.SendInfoMessage($"Defensa teórica +{lunar.DefenseFlat:F3} | resistencia teórica {lunar.Resistance:F3}% | cupo {RacialPassives.HealingCap(profile.State,rules)} HP/s | protección racial progresiva en PvE no letal.");
     }
 
     private void ShowProfile(CommandArgs args)
@@ -1221,7 +1303,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.6-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.7-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
@@ -1244,6 +1326,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     p.SendInfoMessage($"Señales | apariciones {core.Read(Signal.Spawn)} | muertes {core.Read(Signal.Death)} | golpes {core.Read(Signal.Strike)} | bajas NPC {core.Read(Signal.NpcKilled)} | errores {core.Read(Signal.Fault)}");
                     p.SendInfoMessage($"Combate validado {Interlocked.Read(ref _validHits)} | bajas verificadas {Interlocked.Read(ref _validKills)} | habilidades enviadas {Interlocked.Read(ref _buffs)} | cola rechazada {Interlocked.Read(ref _rewardRejected)}");
                     p.SendInfoMessage($"Curación enviada {Interlocked.Read(ref _healSent)} | sincronizadas {Interlocked.Read(ref _healConfirmed)} | HP {Interlocked.Read(ref _hpConfirmed)} | inciertas {Interlocked.Read(ref _healUnknown)} | rechazadas {Interlocked.Read(ref _healRejected)}");
+                    p.SendInfoMessage($"Protección racial | HP compensados confirmados {Interlocked.Read(ref _protectedHp)}");
                     var perf=_updates.Snapshot();
                     p.SendInfoMessage($"Rendimiento Origins | ticks {perf.Samples} | media {perf.MeanMs:F3} ms | pico {perf.PeakMs:F3} ms | sobre 16.7 ms {perf.OverBudget} | cola HP {Volatile.Read(ref _healQueued)} | respuestas {_completed.Count}");
                     if (core.Profiles is { } profiles)
@@ -1289,7 +1372,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 _subscriptions?.Dispose();
                 _subscriptions = null;
                 core?.Dispose();
-                _choices.Clear(); _evolutions.Clear(); _tokens.Clear(); _lifeEpoch.Clear(); _health.Clear(); _hpReports.Clear();
+                _choices.Clear(); _evolutions.Clear(); _tokens.Clear(); _lifeEpoch.Clear(); _health.Clear(); _hpReports.Clear(); _hurtEvidence.Clear(); _protectionLosses.Clear();
                 while(_healHits.TryDequeue(out _)) {}
                 while(_completed.TryDequeue(out _)) {}
                 _worldReady = false;

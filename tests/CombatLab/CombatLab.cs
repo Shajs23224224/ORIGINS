@@ -44,6 +44,16 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
             }
             int x=Math.Clamp((int)last.TPlayer.position.X+40,32,Main.maxTilesX*16-32);
             int y=Math.Clamp((int)last.TPlayer.position.Y,32,Main.maxTilesY*16-32);
+            if(request.Mode=="protection-npc")
+            {
+                Main.dayTime=true;
+                int target=NPC.NewNPC(new EntitySource_DebugCommand(),x,y,NPCID.BlueSlime);
+                var source=Main.npc[target];
+                source.position=last.TPlayer.position+new Microsoft.Xna.Framework.Vector2(24,0);
+                source.damage=20;
+                Console.WriteLine($"PROTECT_NPC {target} daño {source.damage}");
+                return;
+            }
             int type=request.Mode=="health-zombie"?NPCID.Zombie:request.Mode=="xp-boss"?NPCID.KingSlime:NPCID.BlueSlime;
             int id=NPC.NewNPC(new EntitySource_DebugCommand(),x,y,type);
             if(id<0||id>=Main.maxNPCs) throw new InvalidOperationException("No se creó el NPC.");

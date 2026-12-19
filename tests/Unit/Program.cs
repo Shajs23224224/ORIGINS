@@ -129,6 +129,44 @@ Test("Cierre: cien atributos de las diez razas y 70 genéticas con gasto atómic
         Assert(RacialPassives.RecoveryExact(state,rules,false,true,true).Hp>0);
     }
 });
+Test("Resistencia progresiva: 7 puntos, 100 puntos, dificultades, fracciones y daño mínimo", () =>
+{
+    using var store=new ProfileStore(Db());var profile=Join(store,Player());
+    var p=Races.Choose(profile,"vampiro",true,rules,9999).Next;
+    double carry=0;
+    Assert(DamageProtection.Compensation(20,4,.5,RacialEffects.Protection(p,LunarEvent.None),ref carry)==0);
+    p=p with { Attributes=p.Attributes.SetItem(AttributeEngine.Key("resistencia"),7) };
+    var bonus=RacialEffects.Protection(p,LunarEvent.None);
+    Assert(Math.Abs(bonus.DefenseFlat-1.75)<1e-9&&Math.Abs(bonus.Resistance-.7)<1e-9);
+    Assert(DamageProtection.Compensation(20,4,.5,bonus,ref carry)==1);
+    carry=0; int sum=0;
+    for(int i=0;i<4;i++) sum+=DamageProtection.Compensation(8,0,.5,bonus,ref carry);
+    Assert(sum>=3); // fractions survive small hits
+    p=p with { Attributes=p.Attributes.SetItem(AttributeEngine.Key("resistencia"),100) };
+    bonus=RacialEffects.Protection(p,LunarEvent.None);
+    carry=0; Assert(DamageProtection.Compensation(20,0,.5,bonus,ref carry)==13);
+    carry=0; Assert(DamageProtection.Compensation(20,0,1,bonus,ref carry)==19);
+    Assert(DamageProtection.Compensation(1,0,1,bonus,ref carry)==0);
+});
+Test("Protección: exige pérdida real no letal, serial nuevo, sin sanar por encima de la pérdida", () =>
+{
+    Assert(DamageProtection.Matches(100,150,80,100,60,60,100,20));
+    Assert(!DamageProtection.Matches(100,150,80,100,80,60,100,20));
+    Assert(!DamageProtection.Matches(100,150,80,100,60,80,100,20));
+    Assert(!DamageProtection.Matches(100,150,80,100,60,59,100,20));
+    Assert(!DamageProtection.Matches(100,2101,80,100,60,60,100,20));
+    Assert(!DamageProtection.Matches(100,150,80,100,0,0,100,80));
+    var h=new HealthSync();
+    Assert(h.Fixed(1,10,70,100,10,1) is {Amount:10});
+    Assert(h.Observe(80,100,2)==Outcome.Confirmed);
+    Assert(h.Available(3,10)==0);
+    Assert(h.Protect(2,20,50,60,100,3) is {Amount:19});
+    Assert(h.Protect(3,20,19,60,100,3)==null);
+    Assert(h.Observe(79,100,4)==Outcome.Confirmed);
+    Assert(h.Protect(3,20,19,60,100,4)==null);
+    Assert(h.Protect(4,25,24,79,100,5)==null);
+    Assert(h.Protect(5,10,1,0,100,6)==null);
+});
 Test("Vitalidad: regeneración más frecuente, cantidad intacta, condiciones y afinidad", () =>
 {
     using var store=new ProfileStore(Db());var p=Join(store,Player());

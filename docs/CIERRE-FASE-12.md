@@ -7,7 +7,7 @@ Diez atributos originales: Fuerza, Vitalidad, Resistencia, Agilidad, Inteligenci
 | --- | --- |
 | Fuerza | +0,5% daño PvE confirmado por motor |
 | Vitalidad | +0,05 HP por pulso base de 5 s, +0,5% curación racial y +4% frecuencia de regeneración por punto efectivo; respeta recursos y condición solar |
-| Resistencia | +0,25 defensa y +0,1 pp resistencia teóricas; efectos nativos por umbral |
+| Resistencia | +0,25 defensa y +0,1 pp resistencia; compensación progresiva de daño PvE no letal validado |
 | Agilidad | +0,5% movilidad teórica; Swiftness al alcanzar 25%, no velocidad arbitraria |
 | Inteligencia | +1% duración de habilidades |
 | Espíritu | +0,05 pp absorción sobre golpe PvE confirmado, con recurso positivo, máximo total 100% |
@@ -26,7 +26,7 @@ La especialización es elección única permanente, independiente de genética, 
 - Primordial: desbloqueo manual permanente al alcanzar los requisitos recuperados, 100000 HP de drenaje confirmado y 30 lunas de sangre completas. Añade un multiplicador ×1,10 al daño y curación, +1 pp absorción, +8 defensa y +10 pp resistencia teórica. No reemplaza la jerarquía ni la especialización. No se conceden hitos por paquetes sin confirmación ni por cambiar el valor de vida directamente.
 
 ## Compatibilidad y límites
-La defensa y resistencia lunar, de atributo y de ruta se combinan en el modelo de protección (tope 95% resistencia teórica); se traducen a Ironskin (+8), Endurance (10%) y, para movilidad, Swiftness (25%), sin duplicar una poción existente y sin reemplazar una duración mayor observada. Un cliente vanilla no admite escribir atributos arbitrarios por paquete. Este adaptador NO aplica defensa o resistencia exacta por encima de los buffs nativos ni altera HP para compensar daño previo. No se anuncia 1.0 hasta resolver/aceptar explícitamente esta limitación y validar clientes gráficos y carga real.
+La defensa y resistencia lunar, de atributo y de ruta se combinan en el modelo de protección (tope 95% resistencia teórica). Desde 0.12.7 se compensa parte de la pérdida de HP no letal verificada tras un golpe PvE de un NPC o proyectil hostil cercano, usando el factor de defensa por dificultad y conservando fracciones entre golpes. No se conceden Ironskin ni Endurance raciales; las pociones y equipo siguen funcionando independientemente. La movilidad sigue usando Swiftness. Una sola solicitud de HP pendiente, sin reintentos, sin crédito de absorción o regeneración y sin exceder el daño sufrido menos 1 HP. No protege de golpes letales, daño sin evidencia suficiente, PvP ni peligros ambientales. El escudo vanilla no puede reflejar defensa arbitraria del servidor; /atributos muestra defensa racial y HP compensados. No se anuncia 1.0 hasta validar clientes gráficos y carga real.
 
 ## Comandos
 - /atributos lista; /atributos asignar <atributo> <cantidad>

@@ -83,6 +83,16 @@ internal sealed class HealthSync
         _lastSequence=id;
         return Reserve(id,amount,hp,max,cap,now);
     }
+    // Compensation spends no healing budget: it returns only part of a
+    // previously confirmed loss, while sharing the single outgoing HP request.
+    public Request? Protect(long id,int loss,int amount,int hp,int max,long now)
+    {
+        if(id<=_lastSequence) return null;
+        _lastSequence=id;
+        if(Blocked||Pending!=null||hp<=0||hp>=max||loss<2||loss>max-hp||amount<=0) return null;
+        int n=Math.Min(loss-1,amount);
+        return Pending=new Request(id,hp,max,n,now);
+    }
     private Request? Reserve(long id,int amount,int hp,int max,int cap,long now)
     {
         if(Blocked||Pending!=null||hp<=0||max<=0||hp>=max||amount<=0) return null;
