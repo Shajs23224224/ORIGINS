@@ -211,7 +211,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     // Account-scoped cooldown survives reconnect/death; the active window
     // belongs to exactly one living session and is not inherited.
     private readonly record struct NecroticState(Session Token,long Epoch,NecroticWindow Window);
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<int,NecroticState> _necrotic=new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long,NecroticState> _necrotic=new();
     private long _necroticActivations,_necroticRestores;
     // Eligible demons are cached during the existing 500 ms profile refresh.
     // Check the actual liquid collision every game update, not a client biome flag.
@@ -666,7 +666,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
 
     private void UpdateNecroticProtection(Runtime core,long now)
     {
-        var eligible=new HashSet<int>();
+        var eligible=new HashSet<long>();
         if(core.Config?.Mode=="active")
         foreach(var pair in _tokens)
         {
