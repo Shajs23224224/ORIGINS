@@ -16,6 +16,7 @@ class Client:
         self.s.settimeout(8)
         self.inp=self.s.makefile('rb')
         self.buff_packets=0
+        self.buff_ids=set()
         self.heal_packets=0
     def close(self):
         self.inp.close()
@@ -27,7 +28,9 @@ class Client:
         if not h: raise EOFError("server closed")
         size,t=struct.unpack('<HB',h)
         data=self.inp.read(size-3)
-        if t==55: self.buff_packets+=1
+        if t==55:
+            self.buff_packets+=1
+            if len(data)>=3: self.buff_ids.add(struct.unpack_from('<H',data,1)[0])
         if t==66: self.heal_packets+=1
         if t==2:raise RuntimeError('El servidor de laboratorio rechazó la conexión')
         return t,data
@@ -593,6 +596,7 @@ def smoke(lab):
             aid=account("OrigenRaza"+str(idx))
             con.execute("update profile set xp=19995 where account_id=?",(aid,))
             con.execute("update progress set level=20,free_points=0,evolution_branch=0,kills_total=24,elite_kills=5,boss_kills=1,miniboss_kills=0,mission_flags=0,blood_clock_ms=0 where account_id=?",(aid,))
+        con.execute("update progress set lunar_nights=250 where account_id=?",(vampire_id,))
         secret_id=account("OriginsAdapt")
         con.execute("update profile set xp=64000 where account_id=?",(secret_id,))
         con.execute("update progress set level=65,evolution_branch=0,kills_total=300,elite_kills=25,boss_kills=5,mission_flags=7 where account_id=?",(secret_id,))
@@ -630,6 +634,13 @@ def smoke(lab):
                               "jerarquía vampírica independiente y genética válida persistida")
                         player.command("/xp")
                         player.until("Vampiro adulto")
+                        player.command("/perfil")
+                        player.until("Herencia Lunar | 250 noches")
+                        # Paquetes nativos Ironskin (5) y Endurance (114); el cliente de protocolo no simula sus stats.
+                        deadline=time.monotonic()+10
+                        while not {5,114}.issubset(player.buff_ids) and time.monotonic()<deadline:
+                            player.read()
+                        check({5,114}.issubset(player.buff_ids),"Herencia Lunar envía protección nativa a vampiro antiguo")
                         continue
                     player.command("/evolucion elegir "+branch)
                     player.until("Usa /evolucion confirmar")

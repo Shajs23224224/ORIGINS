@@ -11,7 +11,9 @@ internal static class RacialPassives
         if(p.Race=="vampiro") return rules.Stages.Last(s=>s.Xp<=p.Xp).Id;
         return p.Xp>=15000?"maestro":p.Xp>=5000?"despertado":p.Xp>=1000?"evolucionado":"inicial";
     }
-    public static int Rate(Progress p,Rules rules,int hp,int max,bool day,bool active,LunarEvent lunar=LunarEvent.None)
+    public static int Rate(Progress p,Rules rules,int hp,int max,bool day,bool active,LunarEvent lunar=LunarEvent.None) =>
+        (int)Math.Round(RateExact(p,rules,hp,max,day,active,lunar));
+    public static double RateExact(Progress p,Rules rules,int hp,int max,bool day,bool active,LunarEvent lunar=LunarEvent.None)
     {
         if(max<=0||hp<=0||hp>=max||RacialSkills.Resource(p)<=0) return 0;
         var critical=100L*hp<=25L*max;
@@ -32,10 +34,13 @@ internal static class RacialPassives
         {
             if(active) rate+=rules.Frenzy.BonusBps;
             var lunarBonus=LunarHeritage.Calculate(p.Evolution.LunarNights,lunar);
-            rate=(int)Math.Round((rate+lunarBonus.DrainBps)*lunarBonus.DrainMultiplier);
+            return Math.Clamp((rate+lunarBonus.DrainBps)*lunarBonus.DrainMultiplier,0,10000);
         }
         return Math.Clamp(rate,0,10000);
     }
+    public static int HealingCap(Progress p,Rules rules) => p.Race=="vampiro"
+        ? LunarHeritage.HealingCap(rules.Drain.CapRollingSecond,p.Evolution.LunarNights)
+        : rules.Drain.CapRollingSecond;
     public static double KillHealExact(Progress p,bool boss,bool day,int hp,int max)
     {
         if(RacialSkills.Resource(p)<=0||hp<=0||hp>=max) return 0;

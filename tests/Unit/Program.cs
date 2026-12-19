@@ -120,8 +120,8 @@ Test("Defensa lunar y resistencia: límites y daño efectivo", () =>
     Assert(LunarHeritage.Resist(100,crimson)==80);
     Assert(LunarHeritage.Resist(1,crimson)==1);
     Assert(LunarHeritage.Resist(0,crimson)==0);
-    Assert(LunarHeritage.Resist(100,crimson with { Resistance=100 })==60);
-    Assert(LunarHeritage.Defense(100,LunarHeritage.Calculate(100,LunarEvent.None))==105);
+    Assert(LunarHeritage.Resist(100,crimson with { Resistance=100 })==5);
+    Assert(LunarHeritage.Defense(100,LunarHeritage.Calculate(100,LunarEvent.None))==125);
 });
 Test("Herencia lunar: antigüedad, resonancia y calendario", () =>
 {
@@ -139,6 +139,59 @@ Test("Herencia lunar: antigüedad, resonancia y calendario", () =>
     Assert(LunarHeritage.Scheduled(7,false,false,false)==LunarEvent.BloodMoon);
     Assert(LunarHeritage.Scheduled(30,true,true,true)==LunarEvent.PumpkinMoon);
     Assert(LunarHeritage.Scheduled(100,true,true,true)==LunarEvent.CrimsonConvergence);
+});
+Test("Herencia Lunar: cinco incrementos, fracciones y topes", () =>
+{
+    var b=LunarHeritage.Calculate(1,LunarEvent.None);
+    Assert(b.Damage==.5&&b.DrainBps==5&&b.Regeneration==1.01&&b.DefenseFlat==.25&&b.Resistance==.04);
+    b=LunarHeritage.Calculate(1800,LunarEvent.None);
+    Assert(b.Damage==900&&b.DrainBps==9000&&b.Regeneration==19&&b.DefenseFlat==450&&b.Resistance==72);
+    b=LunarHeritage.Calculate(100001,LunarEvent.None);
+    Assert(Math.Abs(b.DrainBps-500004.95)<1e-7);
+    Assert(LunarHeritage.Calculate(2375,LunarEvent.None).Resistance==95);
+    Assert(LunarHeritage.Calculate(long.MaxValue,LunarEvent.None).Resistance==95);
+    Assert(LunarHeritage.Damage(5000,LunarHeritage.Calculate(long.MaxValue,LunarEvent.None))==10000);
+    Assert(LunarHeritage.HealingCap(10,0)==10&&LunarHeritage.HealingCap(10,1800)==190);
+    Assert(LunarHeritage.HealingCap(10,long.MaxValue)==1000);
+    Assert(LunarHeritage.NativeProtection(0,LunarHeritage.Calculate(31,LunarEvent.None))==(false,false));
+    Assert(LunarHeritage.NativeProtection(0,LunarHeritage.Calculate(32,LunarEvent.None))==(true,false));
+    Assert(LunarHeritage.NativeProtection(0,LunarHeritage.Calculate(250,LunarEvent.None))==(true,true));
+});
+Test("Herencia Lunar: cupo compartido y absorción sub-pb", () =>
+{
+    var h=new HealthSync();
+    Assert(h.Hit(1,100,49.5,20,100,10,100)==null);
+    Assert(h.Hit(2,100,50.5,20,100,10,100) is { Amount:1 });
+    Assert(h.Observe(21,100,101)==Outcome.Confirmed);
+    int cap=LunarHeritage.HealingCap(10,100);
+    Assert(cap==20);
+    Assert(h.Fixed(3,100,21,100,cap,102) is { Amount:19 });
+    Assert(h.Observe(40,100,103)==Outcome.Confirmed);
+    Assert(h.Fixed(4,5,40,100,cap,104)==null);
+    Assert(h.Fixed(5,100,99,100,cap,1102) is { Amount:1 });
+});
+Test("Herencia Lunar: aislamiento de las nueve razas y eventos", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    foreach(var race in Races.All.Values)
+    {
+        var state=Races.Choose(p,race.Id,true,rules,1000).Next;
+        var aged=state with { Evolution=state.Evolution with { LunarNights=100 } };
+        if(race.Id=="vampiro")
+        {
+            Assert(RacialPassives.RateExact(aged,rules,60,100,false,false)==700);
+            Assert(RacialPassives.RecoveryExact(aged,rules,false,false,false).Hp==2);
+            Assert(RacialPassives.HealingCap(aged,rules)==20);
+        }
+        else
+        {
+            Assert(RacialPassives.RateExact(aged,rules,20,100,false,true)==RacialPassives.RateExact(state,rules,20,100,false,true));
+            Assert(RacialPassives.RecoveryExact(aged,rules,false,true,true)==RacialPassives.RecoveryExact(state,rules,false,true,true));
+            Assert(RacialPassives.HealingCap(aged,rules)==rules.Drain.CapRollingSecond);
+        }
+    }
+    var blood=LunarHeritage.Calculate(100,LunarEvent.BloodMoon);
+    Assert(blood.Damage==75&&blood.Regeneration==6&&blood.DrainMultiplier==2&&blood.SuspendBlood);
 });
 Test("Cinco ataques de 10 al 2 % entregan un punto", () =>
 {

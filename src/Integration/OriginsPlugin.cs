@@ -266,6 +266,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         FlushDrain(core);
         HealthUpdate(core);
         if (!_pulse.Due(Environment.TickCount64)) return;
+        LunarProtectionUpdate(core);
         _day = Main.dayTime;
         _ssc = Main.ServerSideCharacter;
         // Reincorpora cuentas presentes tras recuperar un arranque suspendido.
@@ -390,7 +391,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(rules.Mode=="active"&&saved.State.Race=="vampiro"&&player.HasPermission("origins.skill"))
         {
             var bonus=LunarHeritage.Calculate(saved.State.Evolution.LunarNights,CurrentLunarEvent());
-            lunarDamage=(int)Math.Clamp(Math.Round(args.Damage*(1+bonus.Damage/100)),1,10000);
+            lunarDamage=LunarHeritage.Damage(args.Damage,bonus);
         }
         try { args.HookReturnValue=args.OriginalMethod(lunarDamage,args.knockBack,args.hitDirection,args.crit,args.fromNet,extra,args.entity); }
         finally { _strike=null; }
@@ -415,6 +416,30 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(!rewardKill) return;
         if(core.Profiles?.QueueChange(player.Index,view.Value.Session,current=>RacialSkills.Reward(current,rules,type,boss,maxHp,complete))!=true)
             Interlocked.Increment(ref _rewardRejected);
+    }
+
+    // Native buffs are understood by stock Terraria clients; no arbitrary statLife
+    // writes or incoming damage refunds. Short refresh expires after eligibility ends.
+    private void LunarProtectionUpdate(Runtime core)
+    {
+        if(core.Config?.Mode!="active") return;
+        foreach(var pair in _tokens)
+        {
+            if(Host.Players[pair.Key] is not { } p||!CanHeal(p)||
+                core.Profiles?.Inspect(pair.Key,Identity(p)) is not { Error:false,Saved:{ } profile } view||
+                view.Session!=pair.Value||profile.State.Race!="vampiro") continue;
+            var bonus=LunarHeritage.Calculate(profile.State.Evolution.LunarNights,CurrentLunarEvent());
+            var protection=LunarHeritage.NativeProtection(p.TPlayer.statDefense,bonus);
+            if(protection.Ironskin) RefreshNativeProtection(p,BuffID.Ironskin);
+            if(protection.Endurance) RefreshNativeProtection(p,BuffID.Endurance);
+        }
+    }
+    private static void RefreshNativeProtection(TSPlayer p,int buff)
+    {
+        var player=p.TPlayer;
+        for(int i=0;i<player.buffType.Length;i++)
+            if(player.buffType[i]==buff&&player.buffTime[i]>120) return;
+        p.SetBuff(buff,120);
     }
 
     private void ClearHealth(Session token)
@@ -551,14 +576,14 @@ public sealed class OriginsPlugin : TerrariaPlugin
             var sync=life.Sync;
             if(view.BloodDue) { sync.Pause(); continue; }
             int hp=p.TPlayer.statLife,max=p.TPlayer.statLifeMax;
-            int rate=RacialPassives.Rate(profile.State,rules,hp,max,Main.dayTime,sync.Active(now),CurrentLunarEvent());
+            double rate=RacialPassives.RateExact(profile.State,rules,hp,max,Main.dayTime,sync.Active(now),CurrentLunarEvent());
             double fixedExact=hit.Kill?RacialPassives.KillHealExact(profile.State,hit.Boss,Main.dayTime,hp,max):0;
-            var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,rules.Drain.CapRollingSecond,now);
+            var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,RacialPassives.HealingCap(profile.State,rules),now);
             bool vampireDrain=request!=null&&profile.State.Race=="vampiro"&&rate>0;
             if(request==null&&fixedExact>0)
             {
                 int fixedHp=GeneticsEngine.Accumulate(ref life.KillFraction,fixedExact);
-                if(fixedHp>0) request=sync.Fixed(Interlocked.Increment(ref _healthSequence),fixedHp,hp,max,rules.Drain.CapRollingSecond,now);
+                if(fixedHp>0) request=sync.Fixed(Interlocked.Increment(ref _healthSequence),fixedHp,hp,max,RacialPassives.HealingCap(profile.State,rules),now);
             }
             SendHeal(p,life,request,vampireDrain);
         }
@@ -580,7 +605,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             {
                 int amount=GeneticsEngine.Accumulate(ref life.RecoveryFraction,terms.Hp);
                 if(amount>0) SendHeal(p,life,sync.Fixed(Interlocked.Increment(ref _healthSequence),amount,
-                    p.TPlayer.statLife,p.TPlayer.statLifeMax,rules.Drain.CapRollingSecond,now));
+                    p.TPlayer.statLife,p.TPlayer.statLifeMax,RacialPassives.HealingCap(profile.State,rules),now));
             }
         }
     }
@@ -893,6 +918,9 @@ public sealed class OriginsPlugin : TerrariaPlugin
         string clock=rules.Mode!="active" ? "pausado (observación)" : !Living(p) ? "pausado (sin vida)" :
             view.BloodDue ? "guardando" : $"próximo consumo en {view.SecondsToDecay}s";
         p.SendInfoMessage($"Sangre {profile.State.Blood}/100 | etapa {stage} | {clock} | {(profile.State.Blood==0?"drenaje suspendido":"drenaje disponible")}");
+        var lunar=LunarHeritage.Calculate(profile.State.Evolution.LunarNights,LunarEvent.None);
+        p.SendInfoMessage($"Herencia Lunar | {profile.State.Evolution.LunarNights} noches | daño +{lunar.Damage:F2}% | absorción +{lunar.DrainBps/100:F3} pp | regeneración x{lunar.Regeneration:F3}");
+        p.SendInfoMessage($"Defensa teórica +{lunar.DefenseFlat:F3} | resistencia teórica {lunar.Resistance:F3}% | cupo {RacialPassives.HealingCap(profile.State,rules)} HP/s | protección nativa limitada a Ironskin/Endurance.");
     }
 
     private void ShowProfile(CommandArgs args)

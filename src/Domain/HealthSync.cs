@@ -8,12 +8,13 @@ internal sealed class HealthSync
 {
     internal const int TimeoutMs=2500;
     private readonly Queue<(long At,int Hp)> _budget=[];
-    private int _carry,_used;
+    private double _carry;
+    private int _used;
     private long _lastSequence,_nextPulse;
     internal readonly record struct Request(long Id,int Before,int Max,int Amount,long At);
     public Request? Pending { get; private set; }
     public bool Blocked { get; private set; }
-    public int Carry => _carry;
+    public int Carry => (int)Math.Floor(_carry);
     public long ActiveUntil { get; private set; }
     public void Activate(long now,int seconds) => ActiveUntil=checked(now+1000L*seconds);
     public bool Active(long now) => now<ActiveUntil;
@@ -31,13 +32,13 @@ internal sealed class HealthSync
         { _budget.Dequeue(); _used-=entry.Hp; }
         return Math.Max(0,cap-_used);
     }
-    public Request? Hit(long sequence,int damage,int rate,int hp,int max,int cap,long now)
+    public Request? Hit(long sequence,int damage,double rate,int hp,int max,int cap,long now)
     {
         if(sequence<=_lastSequence) return null;
         _lastSequence=sequence;
         if(Blocked||Pending!=null||hp<=0||max<=0||hp>=max||rate<=0)
         { _carry=0; return null; }
-        var result=Drain.Calculate(damage,rate,_carry,max-hp,Available(now,cap));
+        var result=Drain.CalculateExact(damage,rate,_carry,max-hp,Available(now,cap));
         _carry=result.Carry;
         return Reserve(sequence,result.RequestedHp,hp,max,cap,now);
     }
