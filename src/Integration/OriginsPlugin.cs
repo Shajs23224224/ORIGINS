@@ -717,7 +717,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         else if(until>0) state="activa";
         else if(ready>0) state="enfriamiento";
         player.SendInfoMessage($"Protección necrótica | {state} | restante {(until+999)/1000}s | recarga {(ready+999)/1000}s");
-        player.SendInfoMessage("Pasiva innata: Protección sagrada al 10% de vida o menos | 30s | renovación cada 15s si sigues al umbral | sin esencia.");
+        player.SendInfoMessage($"Pasiva innata: Protección sagrada al {NecroticWindow.ThresholdPercent}% de vida o menos | 30s | renovación cada 15s si sigues al umbral | sin esencia.");
     }
 
     // The resistance attribute unlocks the single native Endurance buff at
@@ -1629,7 +1629,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.13-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.14-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

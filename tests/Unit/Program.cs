@@ -151,22 +151,22 @@ Test("Fuerza 99 y Dominio infernal: multiplicadores, genética, límites y salid
     Assert(!RacialEffects.InUnderworld(19200,1000,1200));
     Assert(!RacialEffects.InUnderworld(double.NaN,1000,1200));
 });
-Test("No muerto: ventana innata 10% inclusivo, 30s, renovación a 15s, sin extender restauraciones", () =>
+Test("No muerto: ventana innata 50% inclusivo, 30s, renovación a 15s, sin extender restauraciones", () =>
 {
     Assert(NecroticWindow.Buff==59);
-    Assert(NecroticWindow.Critical(10,100)&&NecroticWindow.Critical(37,375));
-    Assert(!NecroticWindow.Critical(11,100)&&!NecroticWindow.Critical(38,375));
+    Assert(NecroticWindow.Critical(50,100)&&NecroticWindow.Critical(187,375)&&NecroticWindow.Critical(200,400));
+    Assert(!NecroticWindow.Critical(51,100)&&!NecroticWindow.Critical(188,375)&&!NecroticWindow.Critical(201,400));
     Assert(!NecroticWindow.Critical(0,100)&&!NecroticWindow.Critical(1,0));
     var empty=new NecroticWindow();
-    Assert(empty.Advance(1000,true,11,100)==empty&&empty.Advance(1000,false,10,100)==empty);
-    var initial=empty.Advance(1000,true,10,100);
+    Assert(empty.Advance(1000,true,51,100)==empty&&empty.Advance(1000,false,50,100)==empty);
+    var initial=empty.Advance(1000,true,50,100);
     Assert(initial==new NecroticWindow(31000,16000)&&initial.Ticks(1000)==1800);
     Assert(initial.Advance(15999,true,1,100)==initial&&initial.Ticks(15999)==901);
-    var renewed=initial.Advance(16000,true,10,100);
+    var renewed=initial.Advance(16000,true,50,100);
     Assert(renewed==new NecroticWindow(46000,31000));
-    Assert(renewed.Advance(31000,true,11,100)==renewed&&renewed.Ticks(45999)==1);
-    Assert(renewed.Advance(46000,true,11,100).Ticks(46000)==0);
-    var paused=initial.Advance(2000,false,10,100);
+    Assert(renewed.Advance(31000,true,51,100)==renewed&&renewed.Ticks(45999)==1);
+    Assert(renewed.Advance(46000,true,51,100).Ticks(46000)==0);
+    var paused=initial.Advance(2000,false,50,100);
     Assert(paused.Until==0&&paused.Ready==16000&&paused.Advance(3000,true,1,100)==paused);
     Assert(paused.Advance(16000,true,1,100).Ticks(16000)==1800);
 });

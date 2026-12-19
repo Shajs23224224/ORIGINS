@@ -153,7 +153,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.12.13.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.14.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -227,16 +227,16 @@ def smoke(lab,protection_test=False):
                     # Vanilla can regenerate one or more HP before the lab's
                     # next game tick. Assert the correct side of the threshold,
                     # not a precise post-regeneration value above it.
-                    expected=str(value) if value<=10 else r"(?:1[1-9]|[2-9][0-9]|100)"
+                    expected=str(value) if value<=50 else r"(?:5[1-9]|[6-9][0-9]|100)"
                     cmd("!originslab "+name+" "+name+" hp",f"HP {name} {expected}/100")
-                hp(11)
+                hp(51)
                 undead.command("/perfil")
                 undead.until("Protección necrótica | lista")
-                check(59 not in undead.buff_ids,"No muerto: 11% no activa Protección sagrada")
-                hp(10)
+                check(59 not in undead.buff_ids,"No muerto: 51% no activa Protección sagrada")
+                hp(50)
                 slot,buff,duration=undead.waitbuff(59)
                 start=time.monotonic()
-                check(slot==undead.slot and buff==59 and duration==1800,"No muerto: 10% activa buff nativo 59 durante 30s, sin esencia")
+                check(slot==undead.slot and buff==59 and duration==1800,"No muerto: 50% activa buff nativo 59 durante 30s, sin esencia")
                 undead.command("/habilidad info proteccion_necrotica")
                 undead.until("Protección necrótica | activa")
                 slot,buff,duration=undead.waitbuff(59)
@@ -244,17 +244,17 @@ def smoke(lab,protection_test=False):
                 # restores the buff using remaining ticks, not another 30 seconds.
                 check(slot==undead.slot and 0<duration<1800,"No muerto: restaura protección con tiempo restante")
                 cmd("diagnostico",r"Protección necrótica \| activaciones 1 \| restauraciones [1-9]")
-                hp(11)
+                hp(51)
                 undead.command("/perfil")
                 undead.until("Protección necrótica | activa")
-                check(True,"No muerto: conserva ventana al recuperar vida por encima del 10%")
+                check(True,"No muerto: conserva ventana al recuperar vida por encima del 50%")
                 time.sleep(max(0,15.3-(time.monotonic()-start)))
                 cmd("diagnostico",r"Protección necrótica \| activaciones 1 \| restauraciones")
-                hp(10)
+                hp(50)
                 undead.command("/perfil")
                 undead.until("Protección necrótica | activa")
                 cmd("diagnostico",r"Protección necrótica \| activaciones 2 \| restauraciones")
-                hp(11)
+                hp(51)
                 cmd("!originsowner modo observe","OWNER modo guardado: observe")
                 time.sleep(.4)
                 undead.command("/perfil")
@@ -470,13 +470,13 @@ def smoke(lab,protection_test=False):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.12.13-dev .*active")
+        cmd("estado","ORIGINS 0.12.14-dev .*active")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.12.13-dev")
+            one.until("ORIGINS 0.12.14-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -513,7 +513,7 @@ def smoke(lab,protection_test=False):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.12.13-dev")
+                    one.until("ORIGINS 0.12.14-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -532,7 +532,7 @@ def smoke(lab,protection_test=False):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.12.13-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.14-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -1042,7 +1042,7 @@ def smoke(lab,protection_test=False):
             for mode in ("observe","active"):
                 owner.command("/originsowner modo "+mode)
                 owner.until("OWNER modo guardado: "+mode)
-                cmd("estado","ORIGINS 0.12.13-dev .*"+mode)
+                cmd("estado","ORIGINS 0.12.14-dev .*"+mode)
                 check(json.loads(config.read_text())["mode"]==mode,"modo persistente desde el juego: "+mode)
             owner.command("/origins owner perfil OrigenRaza1")
             owner.until("OWNER perfil | vampiro")

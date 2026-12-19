@@ -50,3 +50,6 @@ Se conserva la Piel de obsidiana preventiva y la inmunidad a bloques calientes d
 
 ## 0.12.13-dev — Protección necrótica
 Se auditan Vigor necrótico (pulso de 6 s y bajas nocturnas), Cuerpo necrótico (Endurance), Forma lich (Ironskin y Regeneration), afinidad de resistencia, requisitos, progresión y enfriamientos. La protección nueva es una pasiva innata independiente: ventana de 30 s a HP <= 10%, renovación cada 15 s únicamente al mismo umbral; restauración del buff 59 consumido con el plazo restante, sin renovar el reloj. No exige esencia, permiso de habilidad ni noche. Respeta SSC, modo active, perfil verificado y PvE. Enfriamiento por cuenta durante la vida del proceso; no se migra SQLite. Pruebas de frontera, recuperación, expiración, recarga y entrega nativa por protocolo.
+
+## 0.12.14-dev — Umbral de No muerto al 50%
+Solo se modifica el umbral inclusivo de Protección necrótica; mantiene 30 s de ventana y 15 s de recarga. Validación de 50/100 vs 51/100, máximos pares e impares y protocolo nativo. No se cambia la resistencia porcentual de los atributos.

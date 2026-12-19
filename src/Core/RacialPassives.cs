@@ -118,7 +118,7 @@ internal static class RacialPassives
  // Vigor necrótico, resource, genetic quality, equipment and active abilities.
 internal readonly record struct NecroticWindow(long Until,long Ready)
 {
-    public const int ThresholdPercent=10;
+    public const int ThresholdPercent=50;
     public const int DurationMs=30000;
     public const int CooldownMs=15000;
     public const int Buff=Terraria.ID.BuffID.ShadowDodge;
