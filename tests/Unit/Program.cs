@@ -581,9 +581,9 @@ foreach(var race in Races.All.Values)
         Assert(choices.Select(token,original,race.Id,true,100));
         Assert(choices.Confirm(token,original,true,101)==race.Id);
         Assert(choices.Confirm(token,original,true,102)==null);
-        var selected=store.Apply(visit,Races.Choose(original,race.Id,true,rules),200).Current;
+        var selected=store.Apply(visit,Races.Choose(original,race.Id,true,rules,1000),200).Current;
         Assert(selected.State.Race==race.Id && RacialSkills.Resource(selected.State)==50);
-        Throws<InvalidOperationException>(()=>Races.Choose(selected,race.Id,true,rules));
+        Throws<InvalidOperationException>(()=>Races.Choose(selected,race.Id,true,rules,1000));
         var skill=RacialSkills.Activate(selected,rules,210,true);
         Assert(skill.Change!=null);
         var spent=store.Apply(visit,skill.Change!,210).Current;
@@ -632,7 +632,7 @@ Test("Cola racial: 20 bajas consecutivas sin revisión obsoleta", () =>
     var token=engine.Track(7,account,true)!.Value;
     DrainQueue(engine);
     var p=engine.Inspect(7,account)!.Value.Saved!;
-    Assert(engine.ApplyAsync(7,token,Races.Choose(p,"slime",true,rules)).GetAwaiter().GetResult().Result==Commit.Saved);
+    Assert(engine.ApplyAsync(7,token,Races.Choose(p,"slime",true,rules,1000)).GetAwaiter().GetResult().Result==Commit.Saved);
     for(int i=0;i<20;i++) Assert(engine.QueueChange(7,token,current=>RacialSkills.Reward(current,rules,1,false)));
     DrainQueue(engine);
     var result=engine.Inspect(7,account)!.Value.Saved!.State;
@@ -694,7 +694,7 @@ Test("Pasivas diferenciadas, etapa y adaptación de Slime acotada", () =>
     using var store=new ProfileStore(Db()); var profile=Join(store,Player());
     foreach(var race in Races.All.Values)
     {
-        var p=Races.Choose(profile,race.Id,true,rules).Next;
+        var p=Races.Choose(profile,race.Id,true,rules,1000).Next;
         Assert(RacialPassives.Stage(p,rules)=="inicial");
         Assert(RacialPassives.Stage(p with { Xp=1000 },rules)!="inicial");
         bool useful=RacialPassives.Rate(p,rules,20,100,false,true)>0||
@@ -730,7 +730,7 @@ Test("Migración 3 a 5 sin cobrar tiempo histórico de observación", () =>
 Test("Sangre: límite de minuto, acumulado y repetición idempotente", () =>
 {
     var folder=Db(); var v=Player(); using var store=new ProfileStore(folder);
-    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200).Current;
+    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules,1000),200).Current;
     var partial=store.Checkpoint(v,new(59999,59999,260,59999),false);
     Assert(partial.State.Blood==50 && partial.Revision==p.Revision && partial.BloodClockMs==59999);
     var due=store.Checkpoint(v,new(60000,60000,261,60000),false);
@@ -746,7 +746,7 @@ Test("Sangre: límite de minuto, acumulado y repetición idempotente", () =>
 Test("Sangre: resto persistente tras reconexión; no cobra tiempo desconectado", () =>
 {
     var folder=Db(); using var store=new ProfileStore(folder); var v=Player();
-    store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200);
+    store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules,1000),200);
     store.Checkpoint(v,new(45000,45000,260,45000),false);
     var second=Player(); var joined=store.Checkpoint(second,new(0,0,999999),true);
     Assert(joined.State.Blood==50 && joined.BloodClockMs==45000 && joined.BloodInVisit==0);
@@ -756,7 +756,7 @@ Test("Sangre: resto persistente tras reconexión; no cobra tiempo desconectado",
 Test("Sangre: atómica, nunca negativa, sin revisión nueva a cero", () =>
 {
     using var store=new ProfileStore(Db()); var v=Player();
-    var chosen=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200).Current;
+    var chosen=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules,1000),200).Current;
     var low=store.Apply(v,new(Guid.NewGuid(),"test",chosen.Revision,chosen.State with { Blood=1 }),201).Current;
     var exhausted=store.Checkpoint(v,new(180000,180000,380,180000),false);
     Assert(exhausted.State.Blood==0 && exhausted.Revision==low.Revision+1);
@@ -770,7 +770,7 @@ Test("Sangre: atómica, nunca negativa, sin revisión nueva a cero", () =>
 Test("Sangre: rechaza muestra inválida y raza no vampírica sin alterar reloj", () =>
 {
     using var store=new ProfileStore(Db()); var v=Player();
-    var p=store.Apply(v,Races.Choose(Join(store,v),"humano",true,rules),200).Current;
+    var p=store.Apply(v,Races.Choose(Join(store,v),"humano",true,rules,1000),200).Current;
     Throws<InvalidDataException>(()=>store.Checkpoint(v,new(1000,1000,201,1001),false));
     Throws<InvalidDataException>(()=>store.Checkpoint(v,new(1000,1000,201,1000),false));
     var saved=store.Checkpoint(v,new(60000,60000,260),false);
@@ -784,7 +784,7 @@ Test("Reloj vivo activo excluye observación, muerte y tiempo anterior a elegir"
     engine.SetBloodEnabled(true);
     now=60000;
     var original=engine.Inspect(0,account)!.Value.Saved!;
-    engine.ApplyAsync(0,token,Races.Choose(original,"vampiro",true,rules)).GetAwaiter().GetResult();
+    engine.ApplyAsync(0,token,Races.Choose(original,"vampiro",true,rules,1000)).GetAwaiter().GetResult();
     now=90000; engine.Life(0,account.Id,false);
     now=180000; engine.Life(0,account.Id,true);
     now=190000; engine.SetBloodEnabled(false);
@@ -804,7 +804,7 @@ Test("Reloj en producción conserva los recursos de las otras nueve razas", () =
         var account=Player(i+1).Owner;
         var token=engine.Track(i,account,true)!.Value; DrainQueue(engine);
         var p=engine.Inspect(i,account)!.Value.Saved!;
-        engine.ApplyAsync(i,token,Races.Choose(p,races[i].Id,true,rules)).GetAwaiter().GetResult();
+        engine.ApplyAsync(i,token,Races.Choose(p,races[i].Id,true,rules,1000)).GetAwaiter().GetResult();
     }
     now=180000; engine.SaveAll(); DrainQueue(engine);
     for(int i=0;i<races.Length;i++)
@@ -816,7 +816,7 @@ Test("Reloj en producción conserva los recursos de las otras nueve razas", () =
 Test("Frenesí, etapas y drenaje: balance exacto y restablecimiento de pulso", () =>
 {
     using var store=new ProfileStore(Db()); var v=Player();
-    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200).Current;
+    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules,1000),200).Current;
     Assert(RacialPassives.Rate(p.State,rules,60,100,true,false)==200);
     Assert(RacialPassives.Rate(p.State with { Xp=1000 },rules,60,100,true,false)==250);
     Assert(RacialPassives.Rate(p.State,rules,25,100,false,true)==1000);
@@ -847,7 +847,7 @@ foreach(var race in Races.All.Values)
         var folder=Db();var visit=Player();
         using var store=new ProfileStore(folder);
         var original=Join(store,visit);
-        var chosen=store.Apply(visit,Races.Choose(original,race.Id,true,rules),200).Current;
+        var chosen=store.Apply(visit,Races.Choose(original,race.Id,true,rules,1000),200).Current;
         var items=AbilityCatalog.ForRace(race.Id).ToArray();
         var innate=items.Single(x=>x.Kind==AbilityKind.Activa);
         var passive=items.Single(x=>x.Kind==AbilityKind.Pasiva);
@@ -897,7 +897,7 @@ foreach(var race in Races.All.Values)
 Test("Fase 8: aislamiento entre razas, puntos y estados", () =>
 {
     using var store=new ProfileStore(Db());var v=Player();
-    var p=store.Apply(v,Races.Choose(Join(store,v),"humano",true,rules),200).Current;
+    var p=store.Apply(v,Races.Choose(Join(store,v),"humano",true,rules,1000),200).Current;
     var wrong=AbilityCatalog.All["forma_nocturna"];
     Assert(AbilityCatalog.Activate(p,wrong,rules,201,true).Change==null);
     Assert(AbilityCatalog.Train(p,wrong,true,true).Change==null);
@@ -927,7 +927,7 @@ Test("Fase 8: máximo un efecto, reserva exclusiva, expiración y cancelación p
 Test("Fase 8: subida de rango no reinicia cooldown", () =>
 {
     using var store=new ProfileStore(Db());var v=Player();
-    var p=store.Apply(v,Races.Choose(Join(store,v),"humano",true,rules),200).Current;
+    var p=store.Apply(v,Races.Choose(Join(store,v),"humano",true,rules,1000),200).Current;
     var skill=AbilityCatalog.All["superacion"];
     var next=AbilityCatalog.Activate(p,skill,rules,201,true).Change!.Next;
     var change=AbilityCatalog.Train(p with { State=next with { Level=6,FreePoints=1 } },skill,true,false).Change!;
@@ -938,7 +938,7 @@ Test("Fase 8: cada pasiva mejorable aumenta su efecto real conservando las condi
     using var store=new ProfileStore(Db());var p=Join(store,Player());
     foreach(var race in Races.All.Values)
     {
-        var innate=Races.Choose(p,race.Id,true,rules).Next;
+        var innate=Races.Choose(p,race.Id,true,rules,1000).Next;
         var passive=AbilityCatalog.ForRace(race.Id).Single(x=>x.Kind==AbilityKind.Pasiva);
         var advanced=innate with { Abilities=innate.Abilities.SetItem(passive.Id,new Skill(3,0)) };
         int leech=RacialPassives.Rate(innate,rules,20,100,false,true);
@@ -1004,7 +1004,7 @@ Test("Los Gemelos solo culminan una vez y no al desaparecer el otro", () =>
 Test("Experiencia: 100 niveles, ascensos múltiples, sin devaluar perfiles, saturación", () =>
 {
     using var store=new ProfileStore(Db());var p=Join(store,Player());
-    var state=Races.Choose(p,"vampiro",true,rules).Next;
+    var state=Races.Choose(p,"vampiro",true,rules,1000).Next;
     var next=ExperienceEngine.AddXp(state with { Xp=995 },rules,2500,EnemyClass.MoonLord);
     Assert(next.Xp==3495&&next.Level==4&&next.FreePoints==3&&next.Stage=="joven");
     var old=ExperienceEngine.AddXp(state with { Xp=1234,Level=20,FreePoints=6 },rules,5,EnemyClass.Common);
@@ -1021,7 +1021,7 @@ foreach(var race in Races.All.Values)
     Test($"Fase 9: rango, rama permanente, misión y EXP real de {race.Id}", () =>
     {
         var folder=Db();var v=Player();using var store=new ProfileStore(folder);
-        var chosen=store.Apply(v,Races.Choose(Join(store,v),race.Id,true,rules),200).Current;
+        var chosen=store.Apply(v,Races.Choose(Join(store,v),race.Id,true,rules,1000),200).Current;
         var branches=EvolutionEngine.ForRace(race.Id).ToArray();
         Assert(branches.Length==(race.Id=="humano"?5:3)&&branches.Count(x=>x.Secret)==1);
         var hunt=branches.Single(x=>x.Focus==EvolutionFocus.Hunt);
@@ -1077,7 +1077,7 @@ foreach(var race in Races.All.Values)
 Test("Misiones y XP de jefe: solo la baja clasificada completa cuenta para requisitos", () =>
 {
     using var store=new ProfileStore(Db()); var v=Player();
-    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200).Current;
+    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules,1000),200).Current;
     var pre=RacialSkills.Reward(p,rules,NPCID.KingSlime,true,2000)!.Next;
     Assert(pre.Xp==300&&pre.Blood==60&&pre.Evolution.Bosses==1);
     Assert(RacialSkills.Reward(p,rules,NPCID.Retinazer,true,20000,false)==null);
@@ -1094,7 +1094,7 @@ Test("Misiones y XP de jefe: solo la baja clasificada completa cuenta para requi
 Test("Vampiro: absorción confirmada persistente e idempotencia", () =>
 {
     var folder=Db(); var v=Player(); using var store=new ProfileStore(folder);
-    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules),200).Current;
+    var p=store.Apply(v,Races.Choose(Join(store,v),"vampiro",true,rules,1000),200).Current;
     Assert(EvolutionEngine.CreditVampireDrain(p,0)==null);
     Assert(EvolutionEngine.CreditVampireDrain(p,-1)==null);
     var change=EvolutionEngine.CreditVampireDrain(p,7)!;
