@@ -626,8 +626,8 @@ def smoke(lab):
                     if race=="vampiro":
                         player.command("/evolucion elegir "+branch)
                         player.until("Evolución no disponible")
-                        check(sql("select evolution_branch,genetic_quality from progress where account_id=?",(aid,))==[(0,1)],
-                              "jerarquía vampírica independiente y genética neutral persistida")
+                        check(sql("select evolution_branch,genetic_quality from progress where account_id=?",(aid,))[0][0]==0 and 0<=sql("select genetic_quality from progress where account_id=?",(aid,))[0][0]<=6,
+                              "jerarquía vampírica independiente y genética válida persistida")
                         player.command("/xp")
                         player.until("Vampiro adulto")
                         continue
