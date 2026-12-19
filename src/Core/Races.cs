@@ -34,6 +34,7 @@ internal static class Races
             throw new InvalidOperationException("Elección inválida.");
         var race=All[code];
         var state=profile.State with { Race=code, Blood=code=="vampiro"?rules.Blood.Initial:0,
+            Evolution=profile.State.Evolution with { GeneticQuality=(int)GeneticsEngine.Roll(System.Security.Cryptography.RandomNumberGenerator.GetInt32(10000)) },
             Abilities=profile.State.Abilities.SetItem(race.Skill,new Skill(1,0)) };
         state=RacialSkills.SetResource(state,code=="vampiro"?rules.Blood.Initial:50);
         return new(Guid.NewGuid(), "race_select", profile.Revision, state);
