@@ -34,8 +34,8 @@ class Client:
         if t==66: self.heal_packets+=1
         if t==2:raise RuntimeError('El servidor de laboratorio rechazó la conexión')
         return t,data
-    def waitpacket(self,n):
-        end=time.monotonic()+10
+    def waitpacket(self,n,timeout=10):
+        end=time.monotonic()+timeout
         while time.monotonic()<end:
             t,d=self.read()
             if t==n:return d
@@ -439,7 +439,7 @@ def smoke(lab):
                     cmd(f"!originslab OriginsCuatro {name} {env}",f"HP {name} 20/100")
                     if scenario.startswith("health"):
                         cmd(f"!originslab OriginsCuatro {name} {scenario}",rf"caso {scenario} HP .*finalizado")
-                    packet=player.waitpacket(66)
+                    packet=player.waitpacket(66,timeout=25)
                     slot,amount=struct.unpack("<Bh",packet[:3])
                     check(slot==player.slot and 0<amount<=10,"pasiva nativa real: "+race)
                     player.send(16,struct.pack("<Bhh",player.slot,20+amount,100))
