@@ -727,13 +727,11 @@ def smoke(lab):
                       "fase 12: telemetría de actualización y colas observable")
     # Real TShock authorization, not merely a mock of HasPermission.
     with run(lab,8,clients) as (cmd,connect):
-        cmd("!group add owner",r"Group owner was added successfully")
-        cmd("!group parent owner default",r'Parent of group "owner" set to "default"')
-        cmd("!group add origins_lab_admin",r"Group origins_lab_admin was added successfully")
-        cmd("!group parent origins_lab_admin default",r'Parent of group "origins_lab_admin" set to "default"')
-        cmd("!group addperm origins_lab_admin origins.admin",r"Group origins_lab_admin has been modified successfully")
+        # TShock 6.2.1 includes owner and admin in its actual default hierarchy.
+        # Do not duplicate or reparent its groups in the test fixture.
+        cmd("!group addperm admin origins.admin",r"Group admin has been modified successfully")
         cmd("!user group OriginsCuatro owner",r"Account OriginsCuatro has been changed to group owner")
-        cmd("!user group OrigenRaza0 origins_lab_admin",r"Account OrigenRaza0 has been changed to group origins_lab_admin")
+        cmd("!user group OrigenRaza0 admin",r"Account OrigenRaza0 has been changed to group admin")
         cmd("!user group OrigenRaza2 superadmin",r"Account OrigenRaza2 has been changed to group superadmin")
         cmd("!originsowner perfil OrigenRaza1","Solo grupo owner")
         aid=account("OrigenRaza1");actor=account("OriginsCuatro")
