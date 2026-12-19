@@ -267,7 +267,7 @@ Test("SQLite arranque repetible y sin filas de jugadores", () =>
     var folder=Fresh();
     Database.Prepare(folder);
     Database.Prepare(folder);
-    Assert(Equals(Sql(folder,"pragma user_version"),7L));
+    Assert(Equals(Sql(folder,"pragma user_version"),(long)Database.Version));
     Assert(Equals(Sql(folder,"select count(*) from profile"),0L));
     Assert(Equals(Sql(folder,"pragma integrity_check"),"ok"));
 });
@@ -955,7 +955,7 @@ Test("Fase 8: cada pasiva mejorable aumenta su efecto real conservando las condi
             RacialPassives.Recovery(empty,rules,false,true,true).Hp==0);
     }
 });
-Test("Migración 4 a 5 conserva datos y no inventa progreso histórico", () =>
+Test("Migración 4 a versión actual conserva datos y no inventa progreso histórico", () =>
 {
     var folder=Fresh();
     foreach(var file in new[]{"002.sql","003.sql","004.sql"}) Sql(folder,Resource.Read(file));
@@ -964,11 +964,20 @@ Test("Migración 4 a 5 conserva datos y no inventa progreso histórico", () =>
     using var store=new ProfileStore(folder);
     var p=Join(store,Player());
     Assert(p.State.Xp==1000&&p.State.Blood==57&&p.State.Level==2&&p.State.FreePoints==1&&p.BloodClockMs==1234&&p.Revision==7);
-    Assert(p.State.Evolution==default&&p.State.Abilities["frenesi"]==new Skill(1,500));
-    Assert(Equals(Sql(folder,"pragma user_version"),7L));
+    Assert(p.State.Evolution==new EvolutionProgress(GeneticQuality:1)&&p.State.Abilities["frenesi"]==new Skill(1,500));
+    Assert(Equals(Sql(folder,"pragma user_version"),(long)Database.Version));
     Throws<SqliteException>(()=>Sql(folder,"update progress set elite_kills=1"));
     Throws<SqliteException>(()=>Sql(folder,"update progress set mission_flags=8"));
     Throws<SqliteException>(()=>Sql(folder,"update progress set evolution_branch=6"));
+});
+Test("Migración 7 a 8 conserva antigüedad, sangre y genética neutral", () =>
+{
+    var folder=Fresh();
+    foreach(var file in new[]{"002.sql","003.sql","004.sql","005.sql","006.sql","007.sql"}) Sql(folder,Resource.Read(file));
+    Sql(folder,"insert into profile values(12,'vampiro','joven',1000,57,59999,7); insert into progress(account_id,level,free_points,blood_clock_ms,absorbed_hp,blood_moons,lunar_nights) values(12,2,1,1234,99999,29,100)");
+    Database.Prepare(folder); Database.Prepare(folder);
+    Assert(Equals(Sql(folder,"select count(*) from profile join progress using(account_id) where xp=1000 and blood=57 and absorbed_hp=99999 and blood_moons=29 and lunar_nights=100 and genetic_quality=1"),1L));
+    Throws<SqliteException>(()=>Sql(folder,"update progress set genetic_quality=7"));
 });
 Test("XP: clasificación por vida máxima, jefes completos y valores originales propuestos", () =>
 {
