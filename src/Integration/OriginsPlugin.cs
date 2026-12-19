@@ -175,12 +175,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     hooks.Bind(() => Commands.ChatCommands.Add(alias), () => Commands.ChatCommands.Remove(alias));
                 }
                 else Info("El alias perfil está ocupado. Usa /origins perfil.");
-                foreach (var name in new[] { "raza", "razas", "habilidad", "habilidades", "recurso", "frenesi", "evolucion", "evoluciones", "misiones", "xp" })
+                foreach (var name in new[] { "raza", "razas", "habilidad", "habilidades", "recurso", "frenesi", "evolucion", "evoluciones", "misiones", "xp", "genetica" })
                 {
                     if (Commands.ChatCommands.Any(c=>c.Names.Contains(name,StringComparer.OrdinalIgnoreCase)))
-                        { if(name is "recurso" or "frenesi" or "habilidades" or "evolucion" or "evoluciones" or "misiones" or "xp") { Info("Alias ocupado: "+name); continue; }
+                        { if(name is "recurso" or "frenesi" or "habilidades" or "evolucion" or "evoluciones" or "misiones" or "xp" or "genetica") { Info("Alias ocupado: "+name); continue; }
                         throw new InvalidOperationException("Comando ocupado: " + name); }
-                    var raceCommand = new Command(name switch { "raza"=>RaceCommand, "razas"=>RaceList, "recurso"=>ResourceCommand, "frenesi"=>FrenzyCommand, "habilidades"=>AbilityListCommand, "evolucion" or "evoluciones"=>EvolutionCommand, "misiones"=>MissionCommand, "xp"=>XpCommand, _=>SkillCommand }, name);
+                    var raceCommand = new Command(name switch { "raza"=>RaceCommand, "razas"=>RaceList, "recurso"=>ResourceCommand, "frenesi"=>FrenzyCommand, "habilidades"=>AbilityListCommand, "evolucion" or "evoluciones"=>EvolutionCommand, "misiones"=>MissionCommand, "xp"=>XpCommand, "genetica"=>GeneticsCommand, _=>SkillCommand }, name);
                     hooks.Bind(()=>Commands.ChatCommands.Add(raceCommand),()=>Commands.ChatCommands.Remove(raceCommand));
                 }
                 hooks.Bind(() => ServerApi.Hooks.GamePostInitialize.Register(this, WorldReady),
@@ -553,9 +553,10 @@ public sealed class OriginsPlugin : TerrariaPlugin
             int rate=RacialPassives.Rate(profile.State,rules,hp,max,Main.dayTime,sync.Active(now),CurrentLunarEvent());
             int fixedHp=hit.Kill?RacialPassives.KillHeal(profile.State,hit.Boss,Main.dayTime,hp,max):0;
             var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,rules.Drain.CapRollingSecond,now);
+            bool vampireDrain=request!=null&&profile.State.Race=="vampiro"&&rate>0;
             if(request==null&&fixedHp>0)
                 request=sync.Fixed(Interlocked.Increment(ref _healthSequence),fixedHp,hp,max,rules.Drain.CapRollingSecond,now);
-            SendHeal(p,life,request,profile.State.Race=="vampiro"&&rate>0);
+            SendHeal(p,life,request,vampireDrain);
         }
         foreach(var pair in _tokens)
         {
@@ -785,6 +786,16 @@ public sealed class OriginsPlugin : TerrariaPlugin
         string next=state.Level>=ExperienceEngine.MaxLevel?"nivel máximo":$"faltan {ExperienceEngine.Remaining(state)} XP";
         p.SendInfoMessage($"Nivel {state.Level}/100 | XP {state.Xp} | {next} | rango {EvolutionEngine.Rank(state.Level)}");
         p.SendInfoMessage($"Evolución {EvolutionEngine.RacialHierarchy(state)??EvolutionEngine.Name(state)} | bajas {e.Kills} | élites {e.Elites} | jefes {e.Bosses} | minijefes {e.Minibosses}");
+    }
+
+    private void GeneticsCommand(CommandArgs args)
+    {
+        var view=ProgressView(args.Player);
+        if(view?.Saved is not { } profile) return;
+        var state=profile.State;
+        if(!Races.Known(state.Race)) { args.Player.SendInfoMessage("Elige una raza primero."); return; }
+        var quality=(GeneticQuality)state.Evolution.GeneticQuality;
+        args.Player.SendInfoMessage($"Genética {GeneticsEngine.Name(quality)} | multiplicador x{GeneticsEngine.BasisPoints(quality)/10000d:F2} | rasgo {GeneticsEngine.Trait(state.Race)}");
     }
 
     private void XpCommand(CommandArgs args)
