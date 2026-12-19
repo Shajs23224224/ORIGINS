@@ -11,8 +11,17 @@ internal static class OwnerOperations
 
     public static (Change? Change,string Reason) Prepare(Profile profile,Rules rules,long actor,string action,int amount)
     {
+        if(actor<=0||actor>int.MaxValue) return (null,"Propietario no válido.");
+        return PrepareAuthorized(profile,rules,actor.ToString(System.Globalization.CultureInfo.InvariantCulture),action,amount);
+    }
+
+    public static (Change? Change,string Reason) PrepareConsole(Profile profile,Rules rules,string action,int amount)
+        =>PrepareAuthorized(profile,rules,"console",action,amount);
+
+    private static (Change? Change,string Reason) PrepareAuthorized(Profile profile,Rules rules,string source,string action,int amount)
+    {
         var p=profile.State;
-        if(actor<=0||actor>int.MaxValue||!Races.Known(p.Race))
+        if(!Races.Known(p.Race))
             return (null,"Perfil o propietario no válido.");
         if(action=="recurso"?amount is <0 or >100:amount is <1 or >1000000)
             return (null,"Cantidad inválida.");
@@ -44,6 +53,6 @@ internal static class OwnerOperations
                 break;
             default: return (null,"Acción desconocida.");
         }
-        return (new(Guid.NewGuid(),"owner_"+action+"_"+actor.ToString(System.Globalization.CultureInfo.InvariantCulture),profile.Revision,next),"");
+        return (new(Guid.NewGuid(),"owner_"+action+"_"+source,profile.Revision,next),"");
     }
 }

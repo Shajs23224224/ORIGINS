@@ -145,7 +145,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.12.2.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.3.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -203,13 +203,13 @@ def smoke(lab):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.12.2-dev .*active")
+        cmd("estado","ORIGINS 0.12.3-dev .*active")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v8" in before, "SSC activo y esquema 8")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.12.2-dev")
+            one.until("ORIGINS 0.12.3-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -246,7 +246,7 @@ def smoke(lab):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.12.2-dev")
+                    one.until("ORIGINS 0.12.3-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -265,7 +265,7 @@ def smoke(lab):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.12.2-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.3-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -734,7 +734,10 @@ def smoke(lab):
         cmd("!user group OriginsCuatro owner",r"Account OriginsCuatro has been changed to group owner")
         cmd("!user group OrigenRaza0 admin",r"Account OrigenRaza0 has been changed to group admin")
         cmd("!user group OrigenRaza2 superadmin",r"Account OrigenRaza2 has been changed to group superadmin")
-        cmd("!originsowner perfil OrigenRaza1","Solo grupo owner")
+        cmd("!originsowner modo observe","OWNER modo guardado: observe")
+        cmd("!origins owner modo active","OWNER modo guardado: active")
+        check(json.loads(config.read_text())["mode"]=="active","consola cambia el modo sin jugadores conectados")
+        cmd("!originsowner perfil OrigenRaza1","Cuenta conectada no encontrada")
         aid=account("OrigenRaza1");actor=account("OriginsCuatro")
         def owner_values():
             return sql("select xp,free_points,lunar_nights,blood_moons,absorbed_hp,kills_total from profile join progress using(account_id) where account_id=?",(aid,))[0]
@@ -753,7 +756,7 @@ def smoke(lab):
             for mode in ("observe","active"):
                 owner.command("/originsowner modo "+mode)
                 owner.until("OWNER modo guardado: "+mode)
-                cmd("estado","ORIGINS 0.12.2-dev .*"+mode)
+                cmd("estado","ORIGINS 0.12.3-dev .*"+mode)
                 check(json.loads(config.read_text())["mode"]==mode,"modo persistente desde el juego: "+mode)
             owner.command("/origins owner perfil OrigenRaza1")
             owner.until("OWNER perfil | vampiro")
@@ -773,6 +776,15 @@ def smoke(lab):
             check(sql("select blood from profile where account_id=?",(aid,))==[(80,)],"owner: recurso persistido")
             check(sql("select kind from mutation where account_id=? and kind like 'owner_%' order by kind",(aid,))==
                   [(f"owner_noches_{actor}",),(f"owner_puntos_{actor}",),(f"owner_recurso_{actor}",),(f"owner_xp_{actor}",)],"owner: auditoría actor y objetivo en SQLite")
+            cmd("!originsowner perfil OrigenRaza1","OWNER perfil .*vampiro")
+            cmd("!originsowner recurso OrigenRaza1 101","Cantidad inválida")
+            for action,amount in (("xp",1),("puntos",2),("recurso",77),("noches",3)):
+                cmd(f"!originsowner {action} OrigenRaza1 {amount}","OWNER confirmado: "+action)
+            final=owner_values()
+            check(final[0]==after[0]+1 and final[1]>=after[1]+2 and final[2]==after[2]+3 and final[3:]==after[3:] and
+                  sql("select blood from profile where account_id=?",(aid,))==[(77,)],"consola: cambios confirmados en el perfil correcto")
+            check(sql("select kind from mutation where account_id=? and kind like 'owner_%_console' order by kind",(aid,))==
+                  [("owner_noches_console",),("owner_puntos_console",),("owner_recurso_console",),("owner_xp_console",)],"consola: auditoría separada de cuentas owner")
     check(sql("pragma integrity_check")==[("ok",)] and sql("pragma foreign_key_check")==[] and sql("pragma user_version")==[(8,)],
           "fase 12: integridad v8 tras combate multijugador y evoluciones")
 

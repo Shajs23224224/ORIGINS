@@ -56,7 +56,7 @@ static object? Sql(string folder, string sql)
 var json = Resource.Read("vampiro.json");
 var rules = Rules.Parse(json);
 
-Test("Owner: autorización exacta sin herencia, comodines, consola ni grupo temporal", () =>
+Test("Owner: autorización exacta sin herencia, comodines ni grupo temporal para jugadores", () =>
 {
     Assert(OwnerOperations.Allowed(true,true,true,"owner","owner"));
     foreach(var group in new[]{"admin","superadmin","default","OWNER","*","guest","child", ""})
@@ -78,6 +78,9 @@ Test("Owner: mutaciones limitadas para diez razas, sin premios de combate ni hit
         var state=Races.Choose(p,race.Id,true,rules,1000).Next;
         var target=p with { State=state };
         var xp=OwnerOperations.Prepare(target,rules,42,"xp",10000).Change!;
+        var viaConsole=OwnerOperations.PrepareConsole(target,rules,"xp",10000).Change!;
+        Assert(viaConsole.Kind=="owner_xp_console"&&viaConsole.Next==xp.Next);
+        Assert(OwnerOperations.PrepareConsole(target,rules,"puntos",-1).Change==null);
         Assert(xp.Kind=="owner_xp_42"&&xp.Next.Xp==10000&&xp.Next.Level==11);
         Assert(xp.Next.FreePoints==state.FreePoints+10+(race.Id=="humano"?1:0));
         Assert(xp.Next.Evolution==state.Evolution);

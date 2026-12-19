@@ -178,7 +178,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 hooks.Bind(() => Commands.ChatCommands.Add(cmd), () => Commands.ChatCommands.Remove(cmd));
                 if (!Commands.ChatCommands.Any(c => c.Names.Contains("originsowner", StringComparer.OrdinalIgnoreCase)))
                 {
-                    var owner = new Command(OwnerCommand, "originsowner") { HelpText = "Operaciones restringidas al grupo owner." };
+                    var owner = new Command(OwnerCommand, "originsowner") { HelpText = "Operaciones para owner y consola del servidor." };
                     hooks.Bind(() => Commands.ChatCommands.Add(owner), () => Commands.ChatCommands.Remove(owner));
                 }
                 else Info("Alias originsowner ocupado; usa /origins owner.");
@@ -1070,13 +1070,22 @@ public sealed class OriginsPlugin : TerrariaPlugin
 
     private void OwnerFor(TSPlayer caller,IReadOnlyList<string> args)
     {
-        if(!IsOwner(caller)) { caller.SendErrorMessage("Solo grupo owner.");return; }
+        // Only the TShock server singleton may bypass player authentication.
+        bool console=ReferenceEquals(caller,TSPlayer.Server);
+        if(!console&&!IsOwner(caller)) { caller.SendErrorMessage("Solo grupo owner o consola del servidor.");return; }
         var core=_core;
         if(core?.Config is not { } rules||core.Profiles is not { } profiles)
         { caller.SendErrorMessage("ORIGINS suspendido.");return; }
-        var issuer=Identity(caller);
-        if(profiles.Inspect(caller.Index,issuer) is not { Error:false,Saved:not null } session)
-        { caller.SendErrorMessage("Sesión owner no disponible.");return; }
+        Account issuer=default;
+        Session token=default;
+        if(!console)
+        {
+            issuer=Identity(caller);
+            if(profiles.Inspect(caller.Index,issuer) is not { Error:false,Saved:not null } session)
+            { caller.SendErrorMessage("Sesión owner no disponible.");return; }
+            token=session.Session;
+        }
+        string actor=console?"console":issuer.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var action=args.FirstOrDefault()?.ToLowerInvariant();
         if(action is null or "ayuda")
         {
@@ -1092,7 +1101,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             try
             {
                 core.SetMode(args[1]);
-                Info($"OWNER actor={issuer.Id} modo={args[1]} anterior={rules.Mode}");
+                Info($"OWNER actor={actor} modo={args[1]} anterior={rules.Mode}");
                 caller.SendSuccessMessage("OWNER modo guardado: "+args[1]);
             }
             catch(Exception e)
@@ -1114,7 +1123,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var state=profile.State;
         if(action=="perfil")
         {
-            Info($"OWNER actor={issuer.Id} objetivo={profile.AccountId} acción=perfil");
+            Info($"OWNER actor={actor} objetivo={profile.AccountId} acción=perfil");
             caller.SendInfoMessage($"OWNER perfil | {state.Race} | nivel {state.Level} | XP {state.Xp} | libres {state.FreePoints} | recurso {RacialSkills.Resource(state)} | noches {state.Evolution.LunarNights}");
             return;
         }
@@ -1122,7 +1131,9 @@ public sealed class OriginsPlugin : TerrariaPlugin
         { caller.SendErrorMessage("Requiere modo active y perfil al día.");return; }
         if(!int.TryParse(args[2],System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out int amount))
         { caller.SendErrorMessage("Cantidad inválida.");return; }
-        var (change,reason)=OwnerOperations.Prepare(profile,rules,issuer.Id,action,amount);
+        var (change,reason)=console
+            ?OwnerOperations.PrepareConsole(profile,rules,action,amount)
+            :OwnerOperations.Prepare(profile,rules,issuer.Id,action,amount);
         if(change==null) { caller.SendErrorMessage(reason);return; }
         // The normal serialized, revision-checked writer owns every mutation.
         try
@@ -1132,11 +1143,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
             {
                 var outcome=t.Status==TaskStatus.RanToCompletion?t.Result.Result.ToString():"Error";
                 if(t.IsFaulted) _=t.Exception;
-                Info($"OWNER actor={issuer.Id} objetivo={profile.AccountId} acción={action} cantidad={amount} resultado={outcome}");
+                Info($"OWNER actor={actor} objetivo={profile.AccountId} acción={action} cantidad={amount} resultado={outcome}");
                 _completed.Enqueue(()=>
                 {
-                    if(!ReferenceEquals(Host.Players[caller.Index],caller)||!IsOwner(caller)||
-                        profiles.Inspect(caller.Index,issuer)?.Session!=session.Session) return;
+                    if(!console&&(!ReferenceEquals(Host.Players[caller.Index],caller)||!IsOwner(caller)||
+                        profiles.Inspect(caller.Index,issuer)?.Session!=token)) return;
                     if(t.Status==TaskStatus.RanToCompletion&&t.Result.Result==Commit.Saved)
                         caller.SendSuccessMessage("OWNER confirmado: "+action);
                     else caller.SendErrorMessage("OWNER cambio no confirmado. Consulta el perfil.");
@@ -1164,7 +1175,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.2-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.3-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
