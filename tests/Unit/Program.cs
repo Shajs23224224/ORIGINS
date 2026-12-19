@@ -422,7 +422,7 @@ Test("Modo activo inicial, observe anterior conservado, cambio duradero sin alte
     Assert(ConfigFile.Open(folder,true).Mode=="active");
     Throws<InvalidDataException>(()=>ConfigFile.SetMode(folder,"invalid"));
     File.WriteAllText(path,"{");
-    Throws<JsonException>(()=>ConfigFile.SetMode(folder,"active"));
+    Throws<InvalidDataException>(()=>ConfigFile.SetMode(folder,"active"));
     Assert(File.ReadAllText(path)=="{");
 });
 Test("Configuración incrustada", () => Assert(rules.Mode=="active" && rules.Stages.Length==2 && !rules.Drain.Pvp));
