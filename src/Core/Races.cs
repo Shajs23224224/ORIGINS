@@ -28,13 +28,13 @@ internal static class Races
         .Replace("á","a").Replace("é","e").Replace("í","i").Replace("ó","o").Replace("ú","u")
         .Replace('-','_').Replace(' ','_');
 
-    internal static Change Choose(Profile profile, string code, bool secret, Rules rules)
+    internal static Change Choose(Profile profile, string code, bool secret, Rules rules, int? geneticRoll=null)
     {
         if(profile.State.Race != "sin_elegir" || !Allowed(code,secret))
             throw new InvalidOperationException("Elección inválida.");
         var race=All[code];
         var state=profile.State with { Race=code, Blood=code=="vampiro"?rules.Blood.Initial:0,
-            Evolution=profile.State.Evolution with { GeneticQuality=(int)GeneticsEngine.Roll(System.Security.Cryptography.RandomNumberGenerator.GetInt32(10000)) },
+            Evolution=profile.State.Evolution with { GeneticQuality=(int)GeneticsEngine.Roll(geneticRoll??System.Security.Cryptography.RandomNumberGenerator.GetInt32(10000)) },
             Abilities=profile.State.Abilities.SetItem(race.Skill,new Skill(1,0)) };
         state=RacialSkills.SetResource(state,code=="vampiro"?rules.Blood.Initial:50);
         return new(Guid.NewGuid(), "race_select", profile.Revision, state);
