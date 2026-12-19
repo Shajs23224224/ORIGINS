@@ -51,8 +51,7 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 var actor=last.TPlayer;
                 var item=new Item();
                 item.SetDefaults(request.Mode=="short"?ItemID.CopperShortsword:ItemID.CopperBroadsword);
-                actor.inventory[0]=item;
-                actor.selectedItem=0;
+                actor.inventory[actor.selectedItem]=item;
                 if(_target==null || !_target.active || _target.life<=0)
                 {
                     int index=NPC.NewNPC(new EntitySource_DebugCommand(),x,y,NPCID.BlueSlime);
