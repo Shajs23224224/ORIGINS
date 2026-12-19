@@ -648,7 +648,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             // Jungle es una zona nativa; no se inventa un bioma del cliente.
             var terms=RacialPassives.RecoveryExact(profile.State,rules,day,p.TPlayer.ZoneJungle,sync.Active(now),lunar);
             if(terms.Hp<=0 && RacialSkills.Resource(profile.State)<=0) sync.Pause();
-            if((terms.Hp<=0 || !sync.Capped(now,cap)) && sync.Pulse(now,Math.Max(1,terms.Seconds),terms.Hp>0))
+            if((terms.Hp<=0 || !sync.Capped(now,cap)) && sync.PulseMs(now,RacialPassives.RecoveryIntervalMs(profile.State,terms.Seconds),terms.Hp>0))
             {
                 int amount=GeneticsEngine.Accumulate(ref life.RecoveryFraction,terms.Hp);
                 if(amount>0) SendHeal(p,life,sync.Fixed(Interlocked.Increment(ref _healthSequence),amount,
@@ -791,7 +791,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 var recovery=RacialPassives.RecoveryExact(profile.State,rules,Main.dayTime,p.TPlayer.ZoneJungle,life.Sync.Active(monotonic),CurrentLunarEvent());
                 double bps=RacialPassives.RateExact(profile.State,rules,p.TPlayer.statLife,Math.Max(1,(int)p.TPlayer.statLifeMax),Main.dayTime,life.Sync.Active(monotonic),CurrentLunarEvent());
                 p.SendInfoMessage($"Esta vida | golpes procesados {life.Hits} | HP confirmados por drenaje {life.DrainHp} | regeneración {life.RecoveryHp} | inciertas {life.Uncertain}");
-                p.SendInfoMessage($"Tasas teóricas | drenaje {bps/100:F2}% | regeneración "+(recovery.Hp>0?$"{recovery.Hp:F2} HP cada {recovery.Seconds}s":"inactiva"));
+                p.SendInfoMessage($"Tasas teóricas | drenaje {bps/100:F2}% | regeneración "+(recovery.Hp>0?$"{recovery.Hp:F2} HP cada {RacialPassives.RecoveryIntervalMs(profile.State,recovery.Seconds)/1000d:F3}s":"inactiva"));
             }
             p.SendInfoMessage("Consulta /habilidades o /habilidad lista.");
             return;
@@ -907,6 +907,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             p.SendInfoMessage($"Atributos | libres {state.FreePoints} | afinidad {AttributeEngine.Affinity(state.Race)}");
             foreach(var stat in AttributeEngine.All)
                 p.SendInfoMessage($"{stat}: {AttributeEngine.Points(state,stat)}/100 | efectivos {AttributeEngine.Effective(state,stat):F3}");
+            p.SendInfoMessage($"Vitalidad | curación x{AttributeEngine.HealingFactor(state):F3} | frecuencia x{AttributeEngine.RecoveryFrequency(state):F2} | pulso base +{AttributeEngine.VitalPulse(state):F2} HP/5s");
             var protection=RacialEffects.Protection(state,CurrentLunarEvent());
             p.SendInfoMessage($"Daño +{AttributeEngine.DamagePercent(state,false):F3}% | crítico +{AttributeEngine.DamagePercent(state,true):F3}% | absorción +{AttributeEngine.DrainBps(state)/100:F3} pp");
             p.SendInfoMessage($"Defensa teórica +{protection.DefenseFlat:F3} | resistencia teórica {protection.Resistance:F3}% | velocidad teórica +{AttributeEngine.Speed(state):F3}% (buffs nativos discretos)");
@@ -1220,7 +1221,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.5-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.6-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

@@ -129,6 +129,47 @@ Test("Cierre: cien atributos de las diez razas y 70 genéticas con gasto atómic
         Assert(RacialPassives.RecoveryExact(state,rules,false,true,true).Hp>0);
     }
 });
+Test("Vitalidad: regeneración más frecuente, cantidad intacta, condiciones y afinidad", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    var vampire=Races.Choose(p,"vampiro",true,rules,9999).Next;
+    Assert(vampire.Evolution.GeneticQuality==(int)GeneticQuality.Divine);
+    int previous=int.MaxValue;
+    for(int n=0;n<=100;n++)
+    {
+        var state=vampire with { Attributes=vampire.Attributes.SetItem(AttributeEngine.Key("vitalidad"),n) };
+        var terms=RacialPassives.RecoveryExact(state,rules,false,false,false);
+        int interval=RacialPassives.RecoveryIntervalMs(state,terms.Seconds);
+        Assert(Math.Abs(terms.Hp-(1.25+.05*n)*(1+.005*n))<1e-9);
+        Assert(interval<previous);
+        previous=interval;
+        Assert(RacialPassives.RecoveryExact(state,rules,true,false,false).Hp==0);
+        Assert(RacialPassives.RecoveryExact(RacialSkills.SetResource(state,0),rules,false,false,false).Hp==0);
+        Assert(RacialPassives.RateExact(state,rules,20,100,false,false)==RacialPassives.RateExact(vampire,rules,20,100,false,false));
+        if(n==0) Assert(interval==5000);
+        if(n==55) Assert(interval==1563);
+        if(n==100) Assert(interval==1000);
+    }
+    var angel=Races.Choose(p,"angel",true,rules,9999).Next;
+    angel=angel with { Attributes=angel.Attributes.SetItem(AttributeEngine.Key("vitalidad"),100) };
+    Assert(AttributeEngine.Effective(angel,"vitalidad")==125);
+    Assert(RacialPassives.RecoveryIntervalMs(angel,5)==833);
+});
+Test("Vitalidad: pulsos en milisegundos, cambio en vivo, confirmación y reinicio", () =>
+{
+    var h=new HealthSync();
+    Assert(!h.PulseMs(0,5000,true));
+    Assert(!h.PulseMs(1500,1563,true)&&h.PulseMs(1563,1563,true));
+    Assert(h.Fixed(1,5,40,100,10,1563) is {Amount:5});
+    Assert(!h.PulseMs(3126,1563,true));
+    Assert(h.Observe(45,100,3130)==Outcome.Confirmed);
+    Assert(h.PulseMs(3131,1563,true)&&!h.PulseMs(3132,1563,true));
+    Assert(!h.PulseMs(4000,0,false)&&!h.PulseMs(9000,1563,true));
+    Assert(!h.PulseMs(10562,1563,true)&&h.PulseMs(10563,1563,true));
+    double fraction=0;int sum=0;
+    for(int i=0;i<10;i++) sum+=GeneticsEngine.Accumulate(ref fraction,5.1);
+    Assert(sum==51);
+});
 Test("Cierre: puntos persistentes, duplicados, límite, fracciones y afinidad", () =>
 {
     var folder=Db();using var store=new ProfileStore(folder);var v=Player();var p=Join(store,v);

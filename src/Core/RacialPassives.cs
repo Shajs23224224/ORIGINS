@@ -81,6 +81,10 @@ internal static class RacialPassives
         if(terms.Seconds==0) return vital>0?(vital*factor,5):default;
         return ((terms.Hp+vital*terms.Seconds/5d)*factor,terms.Seconds);
     }
+    // RecoveryExact conserva la cantidad y el período base por raza; la velocidad
+    // se aplica al plazo real en milisegundos para no truncar intervalos fraccionarios.
+    public static int RecoveryIntervalMs(Progress p,int baseSeconds) => baseSeconds<=0?0:
+        Math.Max(1,(int)Math.Round(baseSeconds*1000d/AttributeEngine.RecoveryFrequency(p),MidpointRounding.AwayFromZero));
     public static (int Hp,int Seconds) Recovery(Progress p,Rules rules,bool day,bool forest,bool active,LunarEvent lunar=LunarEvent.None)
     {
         var t=RecoveryExact(p,rules,day,forest,active,lunar);

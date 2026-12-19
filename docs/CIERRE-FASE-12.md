@@ -6,7 +6,7 @@ Diez atributos originales: Fuerza, Vitalidad, Resistencia, Agilidad, Inteligenci
 | Atributo | Por punto efectivo |
 | --- | --- |
 | Fuerza | +0,5% daño PvE confirmado por motor |
-| Vitalidad | +0,05 HP/5 s y +0,5% curación racial; respeta recursos y condición solar |
+| Vitalidad | +0,05 HP por pulso base de 5 s, +0,5% curación racial y +4% frecuencia de regeneración por punto efectivo; respeta recursos y condición solar |
 | Resistencia | +0,25 defensa y +0,1 pp resistencia teóricas; efectos nativos por umbral |
 | Agilidad | +0,5% movilidad teórica; Swiftness al alcanzar 25%, no velocidad arbitraria |
 | Inteligencia | +1% duración de habilidades |

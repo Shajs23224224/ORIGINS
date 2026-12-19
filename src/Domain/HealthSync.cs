@@ -40,7 +40,8 @@ internal sealed class HealthSync
         if(request!=null) LastDelayMs=Math.Max(0,now-_firstHit);
         return request;
     }
-    private long _lastSequence,_nextPulse;
+    private long _lastSequence;
+    private long? _pulseStarted;
     internal readonly record struct Request(long Id,int Before,int Max,int Amount,long At);
     public Request? Pending { get; private set; }
     public bool Blocked { get; private set; }
@@ -48,14 +49,17 @@ internal sealed class HealthSync
     public long ActiveUntil { get; private set; }
     public void Activate(long now,int seconds) => ActiveUntil=checked(now+1000L*seconds);
     public bool Active(long now) => now<ActiveUntil;
-    public void Pause() { _nextPulse=0; _carry=0; _burst=0; }
-    public bool Pulse(long now,int seconds,bool eligible)
+    public void Pause() { _pulseStarted=null; _carry=0; _burst=0; }
+    public bool Pulse(long now,int seconds,bool eligible) => PulseMs(now,1000L*seconds,eligible);
+    public bool PulseMs(long now,long intervalMs,bool eligible)
     {
-        if(!eligible) { _nextPulse=0; return false; }
-        if(_nextPulse==0) { _nextPulse=now+1000L*seconds; return false; }
+        if(!eligible||intervalMs<=0) { _pulseStarted=null; return false; }
+        if(_pulseStarted is not long started) { _pulseStarted=now; return false; }
         if(Blocked||Pending!=null) return false;
-        if(now<_nextPulse) return false;
-        _nextPulse=now+1000L*seconds; return true;
+        // El cambio de atributo o condición recalcula el plazo usando el tiempo
+        // transcurrido. No se conceden pulsos antiguos ni múltiples al recuperarse.
+        if(now-started<intervalMs) return false;
+        _pulseStarted=now; return true;
     }
     public int Available(long now,int cap)
     {

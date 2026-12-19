@@ -35,6 +35,8 @@ internal static class AttributeEngine
     public static double DamagePercent(Progress p,bool critical)=>Effective(p,"fuerza")*.5+(critical?Effective(p,"destreza")*.5:0);
     public static double HealingFactor(Progress p)=>1+Effective(p,"vitalidad")*.005;
     public static double VitalPulse(Progress p)=>Effective(p,"vitalidad")*.05;
+    // +4% de frecuencia de regeneración por punto efectivo de Vitalidad.
+    public static double RecoveryFrequency(Progress p)=>1+Effective(p,"vitalidad")*.04;
     public static double DrainBps(Progress p)=>Effective(p,"espiritu")*5;
     public static double Defense(Progress p)=>Effective(p,"resistencia")*.25;
     public static double Resistance(Progress p)=>Effective(p,"resistencia")*.1;
