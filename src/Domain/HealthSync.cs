@@ -23,6 +23,7 @@ internal sealed class HealthSync
     {
         if(!eligible) { _nextPulse=0; return false; }
         if(_nextPulse==0) { _nextPulse=now+1000L*seconds; return false; }
+        if(Blocked||Pending!=null) return false;
         if(now<_nextPulse) return false;
         _nextPulse=now+1000L*seconds; return true;
     }
@@ -65,6 +66,13 @@ internal sealed class HealthSync
         if(hp==p.Before+p.Amount) { Pending=null; return Outcome.Confirmed; }
         if(hp==p.Before) return Outcome.Submitted; // informe previo en tránsito
         Fail(); return Outcome.Unknown; // daño o curación ajena: no atribuir
+    }
+    // Solo con un informe nuevo validado por el servidor. No reenvía ni acredita HP.
+    public bool Resync(int hp,int max)
+    {
+        if(!Blocked || Pending!=null || hp<=0 || hp>max || max>short.MaxValue) return false;
+        Blocked=false;
+        return true;
     }
     public bool Expire(long now)
     {

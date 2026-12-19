@@ -953,6 +953,21 @@ Test("Curación incierta: daño simultáneo, timeout, cambio máximo, bloqueo", 
     Assert(h.Fixed(1,2,20,100,10,0)!=null);
     Assert(h.Observe(22,120,5)==Outcome.Unknown && h.Blocked);
 });
+Test("Vida nueva informada tras daño o silencio permite nuevas curas sin repetir", () =>
+{
+    var h=new HealthSync();
+    Assert(!h.Pulse(1,5,true));
+    Assert(h.Hit(1,100,200,40,100,10,4999) is { Amount:2 });
+    Assert(!h.Pulse(5001,5,true));
+    Assert(h.Observe(39,100,5010)==Outcome.Unknown);
+    Assert(!h.Resync(0,100)&&!h.Resync(101,100)&&h.Resync(39,100));
+    Assert(h.Hit(1,100,200,39,100,10,5011)==null);
+    Assert(h.Pulse(5011,5,true)&&!h.Pulse(5012,5,true));
+    Assert(h.Fixed(2,1,39,100,10,5012) is { Amount:1 });
+    Assert(!h.Resync(40,100)&&h.Expire(7512)&&h.Resync(40,100));
+    Assert(h.Hit(3,100,200,40,100,10,7513) is { Amount:2 });
+    Assert(h.Observe(42,100,7514)==Outcome.Confirmed);
+});
 Test("Pulsos omiten retraso, se reinician y Frenesí expira", () =>
 {
     var h=new HealthSync();

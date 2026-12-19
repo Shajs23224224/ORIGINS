@@ -135,6 +135,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     private sealed class HealthLife(long epoch)
     {
         public bool PendingVampireDrain;
+        public long Hits,DrainHp,RecoveryHp,Uncertain;
         public double RecoveryFraction, KillFraction;
         public readonly long Epoch=epoch;
         public readonly HealthSync Sync=new();
@@ -142,7 +143,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         public long SeenReport;
     }
     private readonly record struct HpReport(long Epoch,int Hp,int Max,long At,long Serial);
-    private readonly record struct HealHit(int Slot,Session Token,long Epoch,int Damage,bool Kill,bool Boss);
+    private readonly record struct HealHit(int Slot,Session Token,long Epoch,int Damage,bool Kill,bool Boss,long At);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,HealthLife> _health=new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,HpReport> _hpReports=new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<HealHit> _healHits=new();
@@ -425,7 +426,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             !view.Value.BloodDue && (saved.State.Race!="vampiro" || saved.State.Blood>0))
         {
             if(Interlocked.Increment(ref _healQueued)<=512)
-                _healHits.Enqueue(new(player.Index,view.Value.Session,_lifeEpoch.GetValueOrDefault(view.Value.Session,-1),applied.Damage,rewardKill,boss));
+                _healHits.Enqueue(new(player.Index,view.Value.Session,_lifeEpoch.GetValueOrDefault(view.Value.Session,-1),applied.Damage,rewardKill,boss,Environment.TickCount64));
             else { Interlocked.Decrement(ref _healQueued); Interlocked.Increment(ref _healRejected); }
         }
         if(!applied.Kill) return;
@@ -553,8 +554,15 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(Host.Players[pair.Key] is not { } p||p.Account==null||p.Account.ID!=pair.Value.AccountId) continue;
             var token=pair.Value;
             if(!_lifeEpoch.TryGetValue(token,out long epoch)||
-                !_health.TryGetValue(token,out var life)||life.Epoch!=epoch||life.Sync.Pending==null) continue;
+                !_health.TryGetValue(token,out var life)||life.Epoch!=epoch||(life.Sync.Pending==null&&!life.Sync.Blocked)) continue;
             var sync=life.Sync;
+            if(sync.Blocked)
+            {
+                if(CanHeal(p)&&_hpReports.TryGetValue(token,out var fresh)&&fresh.Epoch==epoch&&
+                    fresh.Serial>life.SeenReport&&fresh.Hp==p.TPlayer.statLife&&fresh.Max==p.TPlayer.statLifeMax&&
+                    sync.Resync(fresh.Hp,fresh.Max)) life.SeenReport=fresh.Serial;
+                continue;
+            }
             if(!CanHeal(p))
             {
                 sync.Pause();
@@ -571,6 +579,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 {
                     Interlocked.Increment(ref _healConfirmed);
                     Interlocked.Add(ref _hpConfirmed,pending.Amount);
+                    if(life.PendingVampireDrain) life.DrainHp+=pending.Amount;
+                    else life.RecoveryHp+=pending.Amount;
                     if(life.PendingVampireDrain)
                     {
                         life.PendingVampireDrain=false;
@@ -578,13 +588,19 @@ public sealed class OriginsPlugin : TerrariaPlugin
                         _pendingDrain[token.AccountId]=old>long.MaxValue-pending.Amount?long.MaxValue:old+pending.Amount;
                     }
                 }
-                else if(result==Outcome.Unknown) Interlocked.Increment(ref _healUnknown);
+                else if(result==Outcome.Unknown)
+                {
+                    life.Uncertain++;
+                    Interlocked.Increment(ref _healUnknown);
+                    sync.Resync(report.Hp,report.Max);
+                }
             }
-            if(sync.Expire(now)) Interlocked.Increment(ref _healUnknown);
+            if(sync.Expire(now)) { life.Uncertain++; Interlocked.Increment(ref _healUnknown); }
         }
         // Procesar impactos del motor antes de regeneración periódica. Máximo 128
         // por actualización para no bloquear el hilo del juego.
-        for(int i=0;i<128&&_healHits.TryDequeue(out var hit);i++)
+        int batch=Math.Min(128,_healHits.Count);
+        for(int i=0;i<batch&&_healHits.TryDequeue(out var hit);i++)
         {
             Interlocked.Decrement(ref _healQueued);
             if(Host.Players[hit.Slot] is not { } p||!CanHeal(p)||
@@ -592,6 +608,18 @@ public sealed class OriginsPlugin : TerrariaPlugin
                view.Session!=hit.Token||HealthFor(hit.Token,hit.Epoch) is not { } life) continue;
             var sync=life.Sync;
             if(view.BloodDue) { sync.Pause(); continue; }
+            if(profile.State.Race=="vampiro")
+            {
+                // Conservar impactos independientes durante una confirmación breve.
+                if(now-hit.At>500) continue;
+                if(sync.Pending!=null)
+                {
+                    if(Interlocked.Increment(ref _healQueued)<=512) _healHits.Enqueue(hit);
+                    else Interlocked.Decrement(ref _healQueued);
+                    continue;
+                }
+                life.Hits++;
+            }
             int hp=p.TPlayer.statLife,max=p.TPlayer.statLifeMax;
             double rate=RacialPassives.RateExact(profile.State,rules,hp,max,day,sync.Active(now),lunar);
             double fixedExact=hit.Kill?RacialPassives.KillHealExact(profile.State,hit.Boss,day,hp,max):0;
@@ -750,10 +778,15 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     !Main.ServerSideCharacter?"SSC inactivo":!p.HasPermission("origins.skill")?"falta origins.skill":
                     !Living(p)?"sin vida":p.TPlayer.hostile?"PvP activo":profile.State.Blood<=0?"sin sangre":
                     view.Value.BloodDue?"guardado pendiente":!CanHeal(p)?"sincronización de personaje pendiente":
-                    life.Sync.Blocked?"confirmación incierta, bloqueado durante esta vida":
+                    StrikeExtra==null?"adaptador de golpes desconectado":
+                    life.Sync.Blocked?"esperando nueva lectura de HP":
                     life.Sync.Pending!=null?"esperando confirmación":p.TPlayer.statLife>=p.TPlayer.statLifeMax?"vida completa":
                     "listo para golpes PvE válidos";
                 p.SendInfoMessage("Drenaje | "+drainStatus);
+                var recovery=RacialPassives.RecoveryExact(profile.State,rules,Main.dayTime,p.TPlayer.ZoneJungle,life.Sync.Active(monotonic),CurrentLunarEvent());
+                double bps=RacialPassives.RateExact(profile.State,rules,p.TPlayer.statLife,Math.Max(1,(int)p.TPlayer.statLifeMax),Main.dayTime,life.Sync.Active(monotonic),CurrentLunarEvent());
+                p.SendInfoMessage($"Esta vida | golpes procesados {life.Hits} | HP confirmados por drenaje {life.DrainHp} | regeneración {life.RecoveryHp} | inciertas {life.Uncertain}");
+                p.SendInfoMessage($"Tasas teóricas | drenaje {bps/100:F2}% | regeneración "+(recovery.Hp>0?$"{recovery.Hp:F2} HP cada {recovery.Seconds}s":"inactiva"));
             }
             p.SendInfoMessage("Consulta /habilidades o /habilidad lista.");
             return;
@@ -1182,7 +1215,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.3-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.4-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
