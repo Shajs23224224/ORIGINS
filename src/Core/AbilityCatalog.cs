@@ -67,10 +67,12 @@ internal static class AbilityCatalog
     public static (int Cost,int Duration,int Cooldown) Terms(Progress p,AbilitySpec spec,Rules rules)
     {
         if(spec.Race=="vampiro"&&spec.Kind==AbilityKind.Activa)
-            return (rules.Frenzy.Cost,rules.Frenzy.DurationSeconds,rules.Frenzy.CooldownSeconds);
+            return (rules.Frenzy.Cost,GeneticDuration(p,rules.Frenzy.DurationSeconds),rules.Frenzy.CooldownSeconds);
         int rank=Math.Max(1,Rank(p,spec));
-        return (spec.Cost,spec.Duration+(spec.Kind==AbilityKind.Pasiva?0:2*(rank-1)),spec.Cooldown);
+        return (spec.Cost,GeneticDuration(p,spec.Duration+(spec.Kind==AbilityKind.Pasiva?0:2*(rank-1))),spec.Cooldown);
     }
+
+    private static int GeneticDuration(Progress p,int seconds) => (int)Math.Round(GeneticsEngine.Advantage(seconds,(GeneticQuality)p.Evolution.GeneticQuality),MidpointRounding.AwayFromZero);
 
     public static AbilityState State(Progress p,AbilitySpec spec,Rules rules,long utc,bool alive,string? active=null,string? pending=null)
     {
