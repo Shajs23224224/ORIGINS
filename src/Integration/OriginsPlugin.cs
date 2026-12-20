@@ -356,6 +356,68 @@ public sealed class OriginsPlugin : TerrariaPlugin
         profile=saved;
         return true;
     }
+    private readonly Pulse _chestPulse=new(200);
+    private string? _exploration;
+    private readonly Dictionary<string,int> _eligibleChests=new();
+    private static int Treasure(Terraria.Chest c)
+    {
+        if(c.y<=Main.worldSurface||!string.IsNullOrEmpty(c.name)||c.item.Length==0||
+           c.item[0] is not {stack:1} first) return 0;
+        return first.type is ItemID.HermesBoots or ItemID.CloudinaBottle or ItemID.MagicMirror
+            or ItemID.BandofRegeneration or ItemID.Mace or ItemID.ShoeSpikes or ItemID.FlareGun
+            or ItemID.Extractinator or ItemID.LavaCharm or ItemID.IceSkates or ItemID.BlizzardinaBottle
+            or ItemID.FlurryBoots or ItemID.IceMirror or ItemID.AnkletoftheWind or ItemID.FeralClaws
+            or ItemID.StaffofRegrowth or ItemID.FiberglassFishingPole ? first.type : 0;
+    }
+    private void LoadExploration()
+    {
+        _eligibleChests.Clear();
+        string dir=Path.Combine(Host.SavePath,"Origins","exploration-"+Main.ActiveWorldFileData.UniqueId.ToString("N"));
+        Directory.CreateDirectory(dir);
+        string file=Path.Combine(dir,"initial.json");
+        if(!File.Exists(file))
+        {
+            foreach(var c in Main.chest)
+                if(c!=null&&Treasure(c) is >0 and var type) _eligibleChests[$"{c.x}_{c.y}"]=type;
+            File.WriteAllText(file+".tmp",System.Text.Json.JsonSerializer.Serialize(_eligibleChests));
+            File.Move(file+".tmp",file);
+        }
+        else foreach(var entry in System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,int>>(File.ReadAllText(file))!)
+            _eligibleChests[entry.Key]=entry.Value;
+        _exploration=dir;
+    }
+    private void CheckExploration(Runtime core)
+    {
+        if(_exploration==null||core.Config?.Mode!="active"||_eligibleChests.Count==0) return;
+        foreach(var pair in _tokens)
+        {
+            if(Host.Players[pair.Key] is not { } p) continue;
+            int id=p.TPlayer.chest;
+            if(id<0||id>=Main.chest.Length||p.ActiveChest!=id||Main.chest[id] is not { } c||
+                Math.Abs(p.TPlayer.Center.X/16-c.x)>10||Math.Abs(p.TPlayer.Center.Y/16-c.y)>10||
+                !NativeLuckEligible(core,p,out var saved)||saved==null) continue;
+            string key=$"{c.x}_{c.y}";
+            if(!_eligibleChests.TryGetValue(key,out int original)||Treasure(c)!=original) continue;
+            _eligibleChests.Remove(key);
+            try
+            {
+                string marker=Path.Combine(_exploration,key+".used");
+                if(File.Exists(marker)) continue;
+                using(File.Open(marker,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {}
+                double points=AttributeEngine.Effective(saved.State,"suerte");
+                if(Random.Shared.NextDouble()>=LuckEngine.ChestChance(points)) continue;
+                bool rare=Random.Shared.NextDouble()<LuckEngine.RareChance(points);
+                int[] pool=rare ? [ItemID.LavaCharm,ItemID.Extractinator,ItemID.FiberglassFishingPole,ItemID.MagicMirror]
+                    : [ItemID.HermesBoots,ItemID.CloudinaBottle,ItemID.BandofRegeneration,ItemID.ShoeSpikes];
+                int item=pool[Random.Shared.Next(pool.Length)];
+                if(item==original) item=rare?ItemID.MasterBait:ItemID.JourneymanBait;
+                p.GiveItem(item,item==ItemID.MasterBait||item==ItemID.JourneymanBait?5:1);
+                p.SendSuccessMessage($"Suerte | Tesoro adicional {(rare?"raro":"común")} del cofre.");
+            }
+            catch(Exception e) { Error("tesoro de exploración",e); }
+        }
+    }
+
     private void NativeLuckUpdate(Runtime core)
     {
         if(core.Config?.Mode!="active") return;
@@ -363,13 +425,13 @@ public sealed class OriginsPlugin : TerrariaPlugin
         {
             if(Host.Players[pair.Key] is not { } p||!NativeLuckEligible(core,p,out var saved)||saved==null) continue;
             var perks=LuckEngine.NativeBonuses(saved.State,p.TPlayer.HeldItem.fishingPole>0);
-            if(perks.Lucky) RefreshLuckyBuff(p,BuffID.Lucky);
+            if(perks.Lucky) RefreshLuckyBuff(p,BuffID.Lucky,LuckEngine.FishingLuckTicks(AttributeEngine.Effective(saved.State,"suerte"),p.TPlayer.HeldItem.fishingPole>0));
             if(perks.Fishing) RefreshLuckyBuff(p,BuffID.Fishing);
             if(perks.Sonar) RefreshLuckyBuff(p,BuffID.Sonar);
             if(perks.Crate) RefreshLuckyBuff(p,BuffID.Crate);
         }
     }
-    private static void RefreshLuckyBuff(TSPlayer p,int buff)
+    private static void RefreshLuckyBuff(TSPlayer p,int buff,int ticks=180)
     {
         var native=p.TPlayer;
         int remaining=0;bool present=false,space=false;
@@ -378,8 +440,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(native.buffType[i]==buff) { present=true;remaining=Math.Max(remaining,native.buffTime[i]); }
             if(native.buffType[i]==0) space=true;
         }
-        if(LuckEngine.ShouldRefreshNative(remaining,present,space))
-            p.SetBuff(buff,LuckEngine.NativeLeaseTicks);
+        if(ticks>180 ? (present||space)&&remaining<ticks-300 : LuckEngine.ShouldRefreshNative(remaining,present,space))
+            p.SetBuff(buff,ticks);
     }
 
     private static void Info(string message) => Console.WriteLine("[Origins] " + message);
@@ -405,6 +467,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             _calendar.Load();
         }
         catch(Exception e) { Error("carga calendario lunar",e); _calendar=null; }
+        try { LoadExploration(); } catch(Exception e) { _exploration=null; Error("cofres",e); }
         _worldReady = true;
         Info($"Mundo preparado | SSC {(_ssc ? "activo" : "inactivo")}.");
     }
@@ -428,6 +491,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         FlushDrain(core);
         HealthUpdate(core);
         long tick=Environment.TickCount64;
+        if(_chestPulse.Due(tick)) CheckExploration(core);
         if(_infernalPulse.Due(tick)) InfernalProtectionUpdate(core);
         UpdateLavaContacts(core);
         if(_necroticPulse.Due(tick)) UpdateNecroticProtection(core,tick);
@@ -1455,7 +1519,10 @@ public sealed class OriginsPlugin : TerrariaPlugin
             bool eligible=_core is { } currentCore&&NativeLuckEligible(currentCore,p,out _);
             bool rod=p.TPlayer.HeldItem.fishingPole>0;
             p.SendInfoMessage($"Pesca ORIGINS | {(eligible?"activa":"pausada")} | {(rod?"caña seleccionada":"selecciona una caña")}");
-            p.SendInfoMessage($"Lucky (+0.1 suerte nativa): {(unlocked.Lucky?"desbloqueado":"2 puntos efectivos")} | Pesca (+15 poder): {(unlocked.Fishing?"desbloqueado":"5 puntos efectivos")}");
+            double points=AttributeEngine.Effective(state,"suerte");
+            p.SendInfoMessage($"Cofre apto | extra {LuckEngine.ChestChance(points):P1} | raro entre extras {LuckEngine.RareChance(points):P1}");
+            p.SendInfoMessage("Con caña: Lucky +0.2 desde 40 y +0.3 desde 100 efectivos. Persiste al guardar la caña.");
+            p.SendInfoMessage($"Lucky (base +0.1 suerte nativa): {(unlocked.Lucky?"desbloqueado":"2 puntos efectivos")} | Pesca (+15 poder): {(unlocked.Fishing?"desbloqueado":"5 puntos efectivos")}");
             p.SendInfoMessage($"Sónar: {(unlocked.Sonar?"desbloqueado":"10 puntos efectivos")} | Cajas: {(unlocked.Crate?"desbloqueado":"20 puntos efectivos")}");
             p.SendInfoMessage("Los efectos de pesca requieren caña seleccionada y espacio para buffs. No atraviesan restricciones de bioma, cebo ni progresión.");
             return;
@@ -1808,7 +1875,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.20-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.21-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

@@ -22,6 +22,9 @@ internal static class LuckEngine
         double effective=AttributeEngine.Effective(p,"suerte");
         return (effective>=2,holdingRod&&effective>=5,holdingRod&&effective>=10,holdingRod&&effective>=20);
     }
+    public static int FishingLuckTicks(double points,bool rod)=>!rod||points<40?180:points<100?18600:36600;
+    public static double ChestChance(double points)=>points<=0?0:.8*points/(points+60);
+    public static double RareChance(double points)=>points<=0?0:.6*points/(points+100);
     public const int NativeLeaseTicks=180;
     public const int NativeRefreshTicks=120;
     public static bool ShouldRefreshNative(int remaining,bool alreadyPresent,bool hasSpace)

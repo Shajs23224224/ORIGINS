@@ -1466,6 +1466,10 @@ Test("Pesca: bonos nativos por umbral, afinidad genética, caña y renovación s
     var slime=Races.Choose(p,"slime",true,rules,9999).Next;
     slime=slime with { Attributes=slime.Attributes.SetItem(key,4) };
     Assert(LuckEngine.NativeBonuses(slime,true)==(true,true,false,false));
+    Assert(LuckEngine.ChestChance(0)==0&&LuckEngine.ChestChance(60)==.4);
+    Assert(LuckEngine.RareChance(100)==.3&&LuckEngine.RareChance(125000)<.6);
+    Assert(LuckEngine.FishingLuckTicks(40,true)==18600&&LuckEngine.FishingLuckTicks(100,true)==36600);
+    Assert(LuckEngine.FishingLuckTicks(100,false)==180);
     Assert(!LuckEngine.ShouldRefreshNative(0,false,false));
     Assert(LuckEngine.ShouldRefreshNative(0,false,true));
     Assert(LuckEngine.ShouldRefreshNative(120,true,false));
