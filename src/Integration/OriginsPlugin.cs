@@ -393,7 +393,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         {
             if(Host.Players[pair.Key] is not { } p) continue;
             int id=p.TPlayer.chest;
-            if(id<0||id>=Main.chest.Length||p.ActiveChest!=id||Main.chest[id] is not { } c||
+            if(id<0||id>=Main.chest.Length||Main.chest[id] is not { } c||
                 Math.Abs(p.TPlayer.Center.X/16-c.x)>10||Math.Abs(p.TPlayer.Center.Y/16-c.y)>10||
                 !NativeLuckEligible(core,p,out var saved)||saved==null) continue;
             string key=$"{c.x}_{c.y}";
@@ -418,6 +418,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         }
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,(int Duration,long At)> _luckySent=new();
     private void NativeLuckUpdate(Runtime core)
     {
         if(core.Config?.Mode!="active") return;
@@ -425,7 +426,17 @@ public sealed class OriginsPlugin : TerrariaPlugin
         {
             if(Host.Players[pair.Key] is not { } p||!NativeLuckEligible(core,p,out var saved)||saved==null) continue;
             var perks=LuckEngine.NativeBonuses(saved.State,p.TPlayer.HeldItem.fishingPole>0);
-            if(perks.Lucky) RefreshLuckyBuff(p,BuffID.Lucky,LuckEngine.FishingLuckTicks(AttributeEngine.Effective(saved.State,"suerte"),p.TPlayer.HeldItem.fishingPole>0));
+            if(perks.Lucky)
+            {
+                int duration=LuckEngine.FishingLuckTicks(AttributeEngine.Effective(saved.State,"suerte"),p.TPlayer.HeldItem.fishingPole>0);
+                long now=Environment.TickCount64;
+                var last=_luckySent.GetValueOrDefault(pair.Value);
+                if(duration>last.Duration||now-last.At>=5000||last.Duration<=180)
+                {
+                    RefreshLuckyBuff(p,BuffID.Lucky,duration);
+                    if(duration>180) _luckySent[pair.Value]=(duration,now);
+                }
+            }
             if(perks.Fishing) RefreshLuckyBuff(p,BuffID.Fishing);
             if(perks.Sonar) RefreshLuckyBuff(p,BuffID.Sonar);
             if(perks.Crate) RefreshLuckyBuff(p,BuffID.Crate);
@@ -949,6 +960,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
 
     private void ClearHealth(Session token)
     {
+        _luckySent.TryRemove(token,out _);
         if(_health.TryRemove(token,out var old))
         {
             old.Abilities.Cancel();

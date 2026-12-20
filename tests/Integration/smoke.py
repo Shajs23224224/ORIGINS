@@ -537,6 +537,8 @@ def smoke(lab,protection_test=False):
                 mid=luck_rolls()
                 lucky.command("/atributos asignar suerte 80")
                 lucky.until("Atributo asignado: suerte")
+                slot,kind,ticks=lucky.waitbuff(257)
+                check(slot==lucky.slot and ticks==36600,"Pesca: Lucky superior con 100 puntos")
                 top=luck_rolls()
                 check(100<baseline<350 and mid>baseline and top>mid*2,
                       f"Suerte real: 0={baseline}, 20={mid}, 100={top} sobre 20000 tiradas; sobrepasa saturación")
