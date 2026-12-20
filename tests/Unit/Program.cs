@@ -1446,6 +1446,18 @@ Test("Suerte: progresión sin saturación, afinidad genética y conservación de
     Assert(LuckEngine.Improve(12,100,.2,_=>2,()=>.1)==2);
     Assert(LuckEngine.Improve(99,100,5,_=>0,()=>0)==0);
 });
+Test("Cofres: reapertura, sesión, cambio directo, jugadores y estilos", () =>
+{
+    var v=new ChestVisits();
+    Assert(v.Opened(0,1,0));
+    for(int i=0;i<600;i++) Assert(!v.Opened(0,1,0));
+    Assert(v.Opened(1,2,0)&&!v.Opened(0,1,-1)&&v.Opened(0,1,0));
+    Assert(v.Opened(0,1,3)&&v.Opened(0,3,3)&&!v.Opened(0,3,-2));
+    Assert(ChestVisits.Select(21,10,false,false).Name=="Selva");
+    Assert(ChestVisits.Select(467,10,false,false).Name=="Desierto");
+    Assert(ChestVisits.Select(21,20,true,true).Rare.Contains(ItemID.VampireKnives));
+    Assert(!ChestVisits.Select(21,20,false,true).Rare.Contains(ItemID.VampireKnives));
+});
 Test("Pesca: bonos nativos por umbral, afinidad genética, caña y renovación segura", () =>
 {
     using var store=new ProfileStore(Db());var p=Join(store,Player());
