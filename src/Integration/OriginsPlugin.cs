@@ -342,6 +342,46 @@ public sealed class OriginsPlugin : TerrariaPlugin
         return LuckEngine.Improve(result,range,terms.Extra,Random.Shared.Next,Random.Shared.NextDouble);
     }
 
+    // Fishing is performed by an unmodified client. Send existing vanilla
+    // buff packets rather than inventing catches or trusting item-spawn packets.
+    // The lease expires shortly after a player changes gear, logs out or enters observe.
+    private bool NativeLuckEligible(Runtime core,TSPlayer p,out Profile? profile)
+    {
+        profile=null;
+        if(core.Config?.Mode!="active"||!_worldReady||p is not
+            { RealPlayer:true,IsLoggedIn:true,Active:true,Account:not null }||
+            !SkillAllowed(p)||p.IgnoreSSCPackets||p.IsBeingDisabled()||
+            core.Profiles?.Inspect(p.Index,Identity(p)) is not { Error:false,Saved:{ } saved } view||
+            _tokens.GetValueOrDefault(p.Index)!=view.Session||!Races.Known(saved.State.Race)) return false;
+        profile=saved;
+        return true;
+    }
+    private void NativeLuckUpdate(Runtime core)
+    {
+        if(core.Config?.Mode!="active") return;
+        foreach(var pair in _tokens)
+        {
+            if(Host.Players[pair.Key] is not { } p||!NativeLuckEligible(core,p,out var saved)||saved==null) continue;
+            var perks=LuckEngine.NativeBonuses(saved.State,p.TPlayer.HeldItem.fishingPole>0);
+            if(perks.Lucky) RefreshLuckyBuff(p,BuffID.Lucky);
+            if(perks.Fishing) RefreshLuckyBuff(p,BuffID.Fishing);
+            if(perks.Sonar) RefreshLuckyBuff(p,BuffID.Sonar);
+            if(perks.Crate) RefreshLuckyBuff(p,BuffID.Crate);
+        }
+    }
+    private static void RefreshLuckyBuff(TSPlayer p,int buff)
+    {
+        var native=p.TPlayer;
+        int remaining=0;bool present=false,space=false;
+        for(int i=0;i<native.buffType.Length;i++)
+        {
+            if(native.buffType[i]==buff) { present=true;remaining=Math.Max(remaining,native.buffTime[i]); }
+            if(native.buffType[i]==0) space=true;
+        }
+        if(LuckEngine.ShouldRefreshNative(remaining,present,space))
+            p.SetBuff(buff,LuckEngine.NativeLeaseTicks);
+    }
+
     private static void Info(string message) => Console.WriteLine("[Origins] " + message);
 
     private static void Error(string context, Exception error)
@@ -393,6 +433,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(_necroticPulse.Due(tick)) UpdateNecroticProtection(core,tick);
         if (!_pulse.Due(tick)) return;
         LunarProtectionUpdate(core);
+        NativeLuckUpdate(core);
         _day = Main.dayTime;
         _ssc = Main.ServerSideCharacter;
         // Reincorpora cuentas presentes tras recuperar un arranque suspendido.
@@ -1408,6 +1449,17 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var view=ProgressView(p);
         if(view?.Saved is not { } profile) return;
         var state=profile.State;
+        if(parameters.Count==1&&Races.Normalize(parameters[0])=="pesca")
+        {
+            var unlocked=LuckEngine.NativeBonuses(state,true);
+            bool eligible=_core is { } currentCore&&NativeLuckEligible(currentCore,p,out _);
+            bool rod=p.TPlayer.HeldItem.fishingPole>0;
+            p.SendInfoMessage($"Pesca ORIGINS | {(eligible?"activa":"pausada")} | {(rod?"caña seleccionada":"selecciona una caña")}");
+            p.SendInfoMessage($"Lucky (+0.1 suerte nativa): {(unlocked.Lucky?"desbloqueado":"2 puntos efectivos")} | Pesca (+15 poder): {(unlocked.Fishing?"desbloqueado":"5 puntos efectivos")}");
+            p.SendInfoMessage($"Sónar: {(unlocked.Sonar?"desbloqueado":"10 puntos efectivos")} | Cajas: {(unlocked.Crate?"desbloqueado":"20 puntos efectivos")}");
+            p.SendInfoMessage("Los efectos de pesca requieren caña seleccionada y espacio para buffs. No atraviesan restricciones de bioma, cebo ni progresión.");
+            return;
+        }
         if(parameters.Count==1&&Races.Normalize(parameters[0]) is "dano" or "daño")
         {
             bool enabled=_core?.Config?.Mode=="active"&&CanDamage(p)&&StrikeExtra!=null;
@@ -1426,6 +1478,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 p.SendInfoMessage($"{stat}: {AttributeEngine.Points(state,stat)}/{AttributeEngine.MaxPoints} | efectivos {AttributeEngine.Effective(state,stat):F3}");
             var luck=LuckEngine.Terms(state,p.TPlayer.luck);
             p.SendInfoMessage($"Suerte ORIGINS +{LuckEngine.Bonus(state):F2} | nativa efectiva {luck.Native:F2} | oportunidades extra {luck.Extra:F2} | XP +{AttributeEngine.Effective(state,"suerte")*.5:F2}%");
+            p.SendInfoMessage("Bonos nativos de suerte y pesca: /atributos pesca.");
             p.SendInfoMessage($"Vitalidad | curación x{AttributeEngine.HealingFactor(state):F3} | frecuencia x{AttributeEngine.RecoveryFrequency(state):F2} | pulso base +{AttributeEngine.VitalPulse(state):F2} HP/5s");
             var protection=RacialEffects.Protection(state,CurrentLunarEvent());
             p.SendInfoMessage($"Daño +{AttributeEngine.DamagePercent(state,false):F3}% | crítico +{AttributeEngine.DamagePercent(state,true):F3}% | absorción +{AttributeEngine.DrainBps(state)/100:F3} pp");
@@ -1435,11 +1488,11 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(_health.TryGetValue(view.Value.Session,out var health))
                 p.SendInfoMessage($"HP protegidos confirmados esta vida: {health.ProtectedHp}");
             if(state.Race=="demonio") p.SendInfoMessage($"Dominio infernal | {(_core?.Config?.Mode=="active"&&CanDamage(p)&&Underworld(p.TPlayer)?"activo x1.25":"inactivo")} | +25% solo en Inframundo.");
-            p.SendInfoMessage("Usa /atributos asignar <atributo> <cantidad> o /atributos dano. Gasto permanente de puntos libres.");
+            p.SendInfoMessage("Usa /atributos asignar <atributo> <cantidad> o /atributos dano|pesca. Gasto permanente de puntos libres.");
             return;
         }
         if(parameters.Count!=3||parameters[0]!="asignar"||!int.TryParse(parameters[2],out int amount))
-        { p.SendErrorMessage("Uso: /atributos lista, /atributos dano o /atributos asignar <atributo> <cantidad>.");return; }
+        { p.SendErrorMessage("Uso: /atributos lista, /atributos dano, /atributos pesca o /atributos asignar <atributo> <cantidad>.");return; }
         if(!CanProgress(p)||!p.HasPermission("origins.skill")||view.Value.BloodDue)
         { p.SendErrorMessage("Asignación requiere vida, SSC, origins.skill y perfil al día.");return; }
         string id=Races.Normalize(parameters[1]);
@@ -1755,7 +1808,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.19-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.20-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

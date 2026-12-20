@@ -97,6 +97,13 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 Console.WriteLine($"CALENDAR {request.Mode}");
                 return;
             }
+            if(request.Mode=="fishing-equip")
+            {
+                var actor=last.TPlayer;
+                actor.inventory[actor.selectedItem].SetDefaults(2289);
+                Console.WriteLine("FISHING_EQUIPPED "+actor.HeldItem.fishingPole);
+                return;
+            }
             if(request.Mode=="luck-rolls")
             {
                 var actor=last.TPlayer;

@@ -15,6 +15,18 @@ internal static class LuckEngine
         double overflow=Math.Max(0,total-1)-Math.Max(0,vanilla-1);
         return ((float)Math.Clamp(total,-1,1),Math.Max(0,overflow)+DropBonus(p));
     }
+    // Native client-compatible fishing perks; no synthetic catches or item grants.
+    // Points beyond these vanilla unlocks continue scaling server RollLuck and XP.
+    public static (bool Lucky,bool Fishing,bool Sonar,bool Crate) NativeBonuses(Progress p,bool holdingRod)
+    {
+        double effective=AttributeEngine.Effective(p,"suerte");
+        return (effective>=2,holdingRod&&effective>=5,holdingRod&&effective>=10,holdingRod&&effective>=20);
+    }
+    public const int NativeLeaseTicks=180;
+    public const int NativeRefreshTicks=120;
+    public static bool ShouldRefreshNative(int remaining,bool alreadyPresent,bool hasSpace)
+        => (alreadyPresent||hasSpace)&&remaining<=NativeRefreshTicks;
+
     // Minimum preserves the native low-result luck convention and never
     // creates another item or calls the original drop rule twice.
     public static int Improve(int original,int range,double extra,Func<int,int> next,Func<double> unit)

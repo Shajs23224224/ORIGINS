@@ -1446,6 +1446,32 @@ Test("Suerte: progresión sin saturación, afinidad genética y conservación de
     Assert(LuckEngine.Improve(12,100,.2,_=>2,()=>.1)==2);
     Assert(LuckEngine.Improve(99,100,5,_=>0,()=>0)==0);
 });
+Test("Pesca: bonos nativos por umbral, afinidad genética, caña y renovación segura", () =>
+{
+    using var store=new ProfileStore(Db());var p=Join(store,Player());
+    var human=Races.Choose(p,"humano",true,rules,1000).Next;
+    var key=AttributeEngine.Key("suerte");
+    Progress With(int n)=>human with { Attributes=human.Attributes.SetItem(key,n) };
+    Assert(LuckEngine.NativeBonuses(With(0),true)==(false,false,false,false));
+    Assert(LuckEngine.NativeBonuses(With(1),true)==(false,false,false,false));
+    Assert(LuckEngine.NativeBonuses(With(2),true)==(true,false,false,false));
+    Assert(LuckEngine.NativeBonuses(With(4),true)==(true,false,false,false));
+    Assert(LuckEngine.NativeBonuses(With(5),true)==(true,true,false,false));
+    Assert(LuckEngine.NativeBonuses(With(9),true)==(true,true,false,false));
+    Assert(LuckEngine.NativeBonuses(With(10),true)==(true,true,true,false));
+    Assert(LuckEngine.NativeBonuses(With(19),true)==(true,true,true,false));
+    Assert(LuckEngine.NativeBonuses(With(20),true)==(true,true,true,true));
+    Assert(LuckEngine.NativeBonuses(With(100000),true)==(true,true,true,true));
+    Assert(LuckEngine.NativeBonuses(With(100000),false)==(true,false,false,false));
+    var slime=Races.Choose(p,"slime",true,rules,9999).Next;
+    slime=slime with { Attributes=slime.Attributes.SetItem(key,4) };
+    Assert(LuckEngine.NativeBonuses(slime,true)==(true,true,false,false));
+    Assert(!LuckEngine.ShouldRefreshNative(0,false,false));
+    Assert(LuckEngine.ShouldRefreshNative(0,false,true));
+    Assert(LuckEngine.ShouldRefreshNative(120,true,false));
+    Assert(!LuckEngine.ShouldRefreshNative(180,true,true));
+    Assert(!LuckEngine.ShouldRefreshNative(36000,true,true));
+});
 Test("Resiliencia: 35/40/45%, siete genéticas, umbral inclusivo y cupo exclusivo", () =>
 {
     using var store=new ProfileStore(Db());var p=Join(store,Player());
