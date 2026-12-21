@@ -179,6 +179,7 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
     private long _epoch;
     private sealed class HealthLife(long epoch)
     {
+        public readonly Army Army=new();
         public bool PendingVampireDrain, PendingProtection;
         public double ProtectionFraction;
         public readonly HumanoidAdaptation Adaptation=new();
@@ -198,7 +199,7 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,ProtectionLoss> _protectionLosses=new();
     private long _protectedHp;
     private readonly record struct HpReport(long Epoch,int Hp,int Max,long At,long Serial);
-    private readonly record struct HealHit(int Slot,Session Token,long Epoch,int Damage,bool Kill,bool Boss,long At);
+    private readonly record struct HealHit(int Slot,Session Token,long Epoch,int Damage,bool Kill,bool Boss,long At,bool Summon=false);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,HealthLife> _health=new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Session,HpReport> _hpReports=new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<HealHit> _healHits=new();
@@ -470,6 +471,7 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
         FlushDrain(core);
         HealthUpdate(core);
         long tick=Environment.TickCount64;
+        if(_armyPulse.Due(tick)) Armies(core,tick);
         if(_rescuePulse.Due(tick)) UpdateSurvival(core,tick);
         CheckExploration(core);
         if(_infernalPulse.Due(tick)) InfernalProtectionUpdate(core);
@@ -660,10 +662,20 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
         var scope=new StrikeScope(npc);
         args.ContinueExecution=false; _strike=scope;
         int lunarDamage=args.Damage;
+        bool summon=false;
+        HealthLife? necro=null;
         if(rules.Mode=="active"&&CanDamage(player))
         {
             infernal=RacialEffects.InfernalMultiplier(saved.State,underworld)>1;
             lunarDamage=RacialEffects.Damage(saved.State,args.Damage,args.crit,actor.statLife,actor.statLifeMax,CurrentLunarEvent(),underworld);
+            if(saved.State.Race=="nigromante" &&
+               (necro=HealthFor(view.Value.Session,_lifeEpoch.GetValueOrDefault(view.Value.Session,-1)))!=null)
+            {
+                long now=Environment.TickCount64;
+                var m=Minions(player.Index,npc);
+                summon=m.Power>0 && (ReferenceEquals(npc,_soulTarget)||m.Contact);
+                if(summon) lunarDamage=Necromancer.Damage(lunarDamage,Math.Max(m.Count,ArmyLimit(saved.State,necro,now)),necro.Army.Bonus(now));
+            }
         }
         try { args.HookReturnValue=args.OriginalMethod(lunarDamage,args.knockBack,args.hitDirection,args.crit,args.fromNet,extra,args.entity); }
         finally { _strike=null; }
@@ -688,11 +700,12 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
         }
         bool complete=!twin||(applied.Kill&&_twins.Kill(spawn));
         bool rewardKill=applied.Kill&&ExperienceEngine.Classify(type,maxHp,boss,complete).Class!=EnemyClass.None;
+        if(rewardKill && necro!=null) necro.Army.Credit(Environment.TickCount64,boss,AbilityCatalog.PassiveBonus(saved.State));
         if(rules.Mode=="active" && player.HasPermission("origins.skill") &&
             !view.Value.BloodDue && (saved.State.Race!="vampiro" || saved.State.Blood>0))
         {
             if(Interlocked.Increment(ref _healQueued)<=512)
-                _healHits.Enqueue(new(player.Index,view.Value.Session,_lifeEpoch.GetValueOrDefault(view.Value.Session,-1),applied.Damage,rewardKill,boss,Environment.TickCount64));
+                _healHits.Enqueue(new(player.Index,view.Value.Session,_lifeEpoch.GetValueOrDefault(view.Value.Session,-1),applied.Damage,rewardKill,boss,Environment.TickCount64,summon));
             else { Interlocked.Decrement(ref _healQueued); Interlocked.Increment(ref _healRejected); }
         }
         if(!applied.Kill) return;
@@ -1199,8 +1212,9 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
                     sync.AddDrain(hit.Damage,rate,hp,max,RacialPassives.HealingCap(profile.State,rules),hit.At,now);
                 continue;
             }
+            if(hit.Summon && profile.State.Race=="nigromante") rate=Math.Min(10000,rate+300);
             double fixedExact=hit.Kill?RacialPassives.KillHealExact(profile.State,hit.Boss,day,hp,max):0;
-            var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,RacialPassives.HitHealingCap(profile.State,rules,hp,max),now);
+            var request=sync.Hit(Interlocked.Increment(ref _healthSequence),hit.Damage,rate,hp,max,hit.Summon?max:RacialPassives.HitHealingCap(profile.State,rules,hp,max),now);
             if(request==null&&fixedExact>0)
             {
                 int fixedHp=GeneticsEngine.Accumulate(ref life.KillFraction,Math.Min(fixedExact,max));
@@ -1291,6 +1305,7 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
         var p=args.Player;
         var core=_core;
         var action=args.Parameters.FirstOrDefault()?.ToLowerInvariant();
+        if(action==null || (action=="elegir" && args.Parameters.Count==1)) { RaceList(args); return; }
         bool secret=p.HasPermission("origins.race.slime");
         if(action=="info" && args.Parameters.Count==2 && Races.Allowed(Races.Normalize(args.Parameters[1]),secret))
         {
@@ -1357,6 +1372,7 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
         {
             if(EvolutionEngine.Humanoid(profile.State))
                 p.SendInfoMessage($"Adaptación al daño | {life.Adaptation.Current(monotonic)}% / 50% | +{AbsoluteSurvival.Gain(profile.State)} por golpe | rescate {Math.Min(100,life.Adaptation.Current(monotonic)/10*20)}% | recarga {Math.Max(0,_survivalReady.GetValueOrDefault(token.AccountId)-monotonic+999)/1000}s");
+            if(race.Id=="nigromante") ShowArmy(p,profile.State,life,monotonic);
             var innate=AbilityCatalog.All[race.Skill];
             var terms=AbilityCatalog.Terms(profile.State,innate,rules);
             long ready=profile.State.Abilities.GetValueOrDefault(race.Skill,new Skill(1,0)).ReadyUtc;
@@ -1388,6 +1404,7 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
         {
             foreach(var item in AbilityCatalog.ForRace(race.Id))
                 DescribeSkill(p,profile.State,item,rules,now,status,monotonic);
+            if(race.Id=="nigromante") ShowArmy(p,profile.State,life,monotonic);
             if(race.Id=="no_muerto") ShowNecrotic(p,token);
             if(race.Id=="vampiro") p.SendInfoMessage($"dios_sangre: Soberanía Carmesí | pasiva nivel 100 | {(RacialPassives.BloodGod(profile.State)?"desbloqueada":"bloqueada")} | Ira nativa, daño PvE x2, resistencia +50 pp, absorción 100%, regeneración mínima 10% HP/s día y noche con sangre.");
             return;
@@ -1728,6 +1745,8 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
                 p.SendInfoMessage($"{spec.Resource}: {RacialSkills.Resource(state)}/100 | {spec.SkillName}");
             if(state.Race=="vampiro" && core.Config is { } rules) BloodStatus(p,view,rules);
             ShowAscension(p,state);
+            if(state.Race=="nigromante" && HealthFor(view.Session,_lifeEpoch.GetValueOrDefault(view.Session,-1)) is { } armyLife)
+                ShowArmy(p,state,armyLife,Environment.TickCount64);
             if(state.Race=="no_muerto") ShowNecrotic(p,view.Session);
             if(state.Race=="demonio") p.SendInfoMessage($"Pasiva infernal | lava, bloques calientes y En llamas | {(core.Config?.Mode=="active"&&CanInfernal(p)?"Piel de obsidiana automática":"pausada")}");
             if(state.Race=="demonio")
@@ -1872,7 +1891,7 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.26-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.27-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

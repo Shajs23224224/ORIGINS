@@ -21,7 +21,7 @@ internal static class GeneticsEngine
         "demonio"=>"Vitalidad infernal", "angel"=>"Gracia regenerativa",
         "elfo"=>"Simbiosis natural", "no_muerto"=>"Regeneración necrótica",
         "licantropo"=>"Depredación nocturna", "draconido"=>"Vitalidad dracónica",
-        "enano"=>"Tenacidad regenerativa", "slime"=>"Absorción adaptativa",
+        "nigromante"=>"Afinidad con los muertos","enano"=>"Tenacidad regenerativa", "slime"=>"Absorción adaptativa",
         _=>"Sin rasgo"
     };
     public static string Name(GeneticQuality quality) => quality switch

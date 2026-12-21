@@ -8,7 +8,7 @@ internal static class AttributeEngine
     {
         "humano"=>"adaptabilidad","vampiro"=>"espiritu","demonio"=>"fuerza","angel"=>"vitalidad",
         "elfo"=>"agilidad","no_muerto"=>"resistencia","licantropo"=>"destreza","draconido"=>"inteligencia",
-        "enano"=>"dominio","slime"=>"suerte",_=>""
+        "nigromante"=>"inteligencia","enano"=>"dominio","slime"=>"suerte",_=>""
     };
     private static readonly IReadOnlyDictionary<string,string> Keys=All.ToDictionary(x=>x,x=>"or_stat_"+x,StringComparer.Ordinal);
     // Preserve historical display without treating old rows as allocated phase-12 stats.

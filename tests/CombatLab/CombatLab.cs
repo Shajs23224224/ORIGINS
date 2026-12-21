@@ -97,6 +97,26 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 Console.WriteLine($"CALENDAR {request.Mode}");
                 return;
             }
+            if(request.Mode=="minion")
+            {
+                var actor=last.TPlayer;
+                var q=Projectile.NewProjectileSetup(new ProjectileKey(last.Index,10,1));
+                q.SetDefaults(266);
+                q.owner=last.Index;
+                q.Center=actor.Center;
+                q.originalDamage=q.damage=10;
+                q.FinalizeProjectile();
+                actor.AddBuff(64,18000);
+                int idx=NPC.NewNPC(new EntitySource_DebugCommand(),(int)actor.Center.X,(int)actor.Center.Y,NPCID.BlueSlime);
+                var enemy=Main.npc[idx];
+                enemy.Center=actor.Center;
+                enemy.life=enemy.lifeMax=2000;
+                enemy.defense=0;
+                enemy.aiStyle=-1;
+                enemy.noGravity=true;
+                Console.WriteLine($"MINION {idx} {enemy.life}");
+                return;
+            }
             if(request.Mode=="fishing-equip")
             {
                 var actor=last.TPlayer;

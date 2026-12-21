@@ -26,6 +26,7 @@ internal static class AbilityCatalog
         ("no_muerto","vigor_necrotico","Vigor necrótico","Pulso y baja nocturnos","forma_lich","Forma lich",BuffID.Ironskin,BuffID.Regeneration),
         ("licantropo","olfato","Olfato depredador","Impacto nocturno","forma_bestial","Forma bestial",BuffID.Swiftness,BuffID.Wrath),
         ("draconido","calor_interno","Calor interno","Impacto bajo Llama y baja","forma_draconica","Forma dracónica",BuffID.Wrath,BuffID.Endurance),
+        ("nigromante","ejercito_eterno","Ejército eterno","Esbirros +2% por unidad | Vínculo 3% | Cosecha por bajas","forma_espectral","Forma espectral",BuffID.Endurance,BuffID.Regeneration),
         ("enano","aguante","Aguante ancestral","Baja con HP bajo y pulso activo","forma_titan","Forma titán",BuffID.Ironskin,BuffID.Endurance),
         ("slime","adaptacion","Adaptación","Impacto y especies registradas","forma_colosal","Forma colosal",BuffID.Endurance,BuffID.Swiftness)
     ];

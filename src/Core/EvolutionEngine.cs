@@ -139,6 +139,7 @@ internal static class EvolutionEngine
         ("no_muerto","nomuerto_espectro","nomuerto_lich","nomuerto_inmortal"),
         ("licantropo","lic_antiguo","lic_alfa","lic_luna_eterna"),
         ("draconido","dragon_escama","dragon_ancestro","dragon_primordial"),
+        ("nigromante","necro_cazador","necro_conquistador","necro_abismal"),
         ("enano","enano_forjador","enano_bastion","enano_titan"),
         ("slime","slime_adaptativo","slime_colosal","slime_primigenio")
     ];

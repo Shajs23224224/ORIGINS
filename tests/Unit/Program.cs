@@ -506,7 +506,7 @@ Test("Genética: matriz de 70 combinaciones raciales y precisión", () =>
         Assert(total==GeneticsEngine.BasisPoints(quality)/100);
         count++;
     }
-    Assert(count==70);
+    Assert(count==77);
 });
 Test("Calendario lunar conserva noches tras reinicio", () =>
 {
@@ -1081,7 +1081,7 @@ Test("El reloj parcial no concede ni consume sangre en observación", () =>
 
 Test("Catálogo: nueve públicas y Slime con permiso", () =>
 {
-    Assert(Races.All.Count==10 && Races.All.Values.Count(x=>!x.Secret)==9);
+    Assert(Races.All.Count==11 && Races.All.Values.Count(x=>!x.Secret)==10);
     Assert(!Races.Allowed("slime",false) && Races.Allowed("slime",true));
     Assert(Races.Normalize(" No muerto ")=="no_muerto" && Races.Normalize("DRACÓNIDO")=="draconido");
 });
@@ -1114,6 +1114,17 @@ foreach(var race in Races.All.Values)
         if(race.Id=="slime") Assert(reward.State.Attributes["abs_1"]==1);
     });
 }
+Test("Nigromante: capacidad, Legión, Cosecha y reparto sin duplicados", () =>
+{
+    foreach(var (level,cap) in new[]{(1,20),(24,20),(25,35),(50,60),(100,100),(250,150),(500,200),(999,200),(1000,250),(10000,250)})
+    {
+        Assert(Necromancer.Capacity(level,false)==cap);
+        Assert(Necromancer.Capacity(level,true)==cap*3/2);
+    }
+    for(int n=0;n<=375;n++) Assert(Enumerable.Range(0,4).Sum(i=>Necromancer.Wave(n,i))==n);
+    Assert(Necromancer.Damage(100,375,0)==850 && Necromancer.Damage(100,20,25)==160);
+    Assert(Necromancer.Damage(5000,375,0)==10000);
+});
 Test("Selección: caducidad exacta, revocación de permiso y aislamiento", () =>
 {
     using var store=new ProfileStore(Db()); var p=Join(store,Player());
@@ -1253,7 +1264,7 @@ Test("Pasivas diferenciadas, etapa y adaptación de Slime acotada", () =>
         var p=Races.Choose(profile,race.Id,true,rules,1000).Next;
         Assert(RacialPassives.Stage(p,rules)=="inicial");
         Assert(RacialPassives.Stage(p with { Xp=1000 },rules)!="inicial");
-        bool useful=RacialPassives.Rate(p,rules,20,100,false,true)>0||
+        bool useful=(race.Id=="nigromante"&&Necromancer.Damage(100,20,0)==140)||RacialPassives.Rate(p,rules,20,100,false,true)>0||
             RacialPassives.KillHeal(p,true,false,20,100)>0||
             RacialPassives.Recovery(p,rules,true,true,true).Hp>0||
             RacialPassives.Recovery(p,rules,false,true,true).Hp>0;
@@ -1385,7 +1396,7 @@ Test("Frenesí, etapas y drenaje: balance exacto y restablecimiento de pulso", (
 
 Test("Catálogo de fase 8: tres habilidades por raza, IDs únicos y límites", () =>
 {
-    Assert(AbilityCatalog.All.Count==30 && AbilityCatalog.All.Keys.Distinct().Count()==30);
+    Assert(AbilityCatalog.All.Count==33 && AbilityCatalog.All.Keys.Distinct().Count()==33);
     foreach(var r in Races.All.Values)
     {
         var items=AbilityCatalog.ForRace(r.Id).ToArray();
@@ -1627,6 +1638,7 @@ Test("Fase 8: cada pasiva mejorable aumenta su efecto real conservando las condi
         var recovery=RacialPassives.Recovery(innate,rules,race.Id=="angel",true,true);
         var improvedRecovery=RacialPassives.Recovery(advanced,rules,race.Id=="angel",true,true);
         if(race.Id=="vampiro") Assert(leech==improved&&kill==improvedKill&&recovery==improvedRecovery);
+        else if(race.Id=="nigromante") Assert(Necromancer.HarvestSeconds(AbilityCatalog.PassiveBonus(advanced))>Necromancer.HarvestSeconds(AbilityCatalog.PassiveBonus(innate)));
         else Assert(improved>leech||improvedKill>kill||improvedRecovery.Hp>recovery.Hp);
         var empty=RacialSkills.SetResource(advanced,0);
         Assert(RacialPassives.Rate(empty,rules,20,100,false,true)==0 &&

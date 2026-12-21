@@ -19,6 +19,7 @@ internal static class Races
         new("no_muerto","No muerto","Esencia necrótica","necrosis","Cuerpo necrótico",BuffID.Endurance,25,20,110,"Resistencia temporal, recuperación nocturna y Protección necrótica crítica"),
         new("licantropo","Licántropo","Instinto bestial","instinto","Instinto depredador",BuffID.Rage,25,20,100,"Ferocidad temporal"),
         new("draconido","Dracónido","Núcleo dracónico","llama","Llama dracónica",BuffID.Inferno,30,15,120,"Aura de fuego temporal"),
+        new("nigromante","Nigromante","Esencia necrótica","legion","Legión de los muertos",BuffID.Summoning,25,60,120,"Invocador | Ejército eterno, Vínculo necrótico y Cosecha de almas"),
         new("enano","Enano","Tenacidad","fortaleza","Fortaleza ancestral",BuffID.Mining,20,25,90,"Minería temporal"),
         new("slime","Slime","Biomasa","amorfo","Cuerpo amorfo",BuffID.Regeneration,20,20,90,"Regeneración y registro de absorciones",true)
     }.ToDictionary(x=>x.Id,StringComparer.Ordinal);
