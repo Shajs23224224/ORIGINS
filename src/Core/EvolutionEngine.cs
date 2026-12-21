@@ -45,13 +45,14 @@ internal static class ExperienceEngine
     public static Progress AddXp(Progress p,Rules rules,int raw,EnemyClass kind,bool mission=false)
     {
         if(raw<=0) return p;
-        int percent=(p.Race=="humano"?20:0)+EvolutionEngine.Bonus(p,kind,mission);
+        int percent=(EvolutionEngine.Humanoid(p)?50:0)+(p.Race=="humano"?20:0)+EvolutionEngine.Bonus(p,kind,mission);
         long value=raw+(long)raw*percent/100;
         if(!mission&&kind!=EnemyClass.None)
         { p=AttributeEngine.RewardFraction(p,"suerte","or_xp_frac",raw,out int extra); value+=extra; }
         long xp=p.Xp>long.MaxValue-value?long.MaxValue:p.Xp+value;
         int level=Math.Max(p.Level,Level(xp)); // never reduce legacy profiles
         int humanBonus=p.Race=="humano"?Math.Max(0,level/10-p.Level/10):0;
+        if(EvolutionEngine.Humanoid(p)) humanBonus+=level-p.Level;
         var next=p with { Xp=xp,Level=level,FreePoints=(int)Math.Min(1000000,(long)p.FreePoints+level-p.Level+humanBonus) };
         return next with { Stage=RacialPassives.Stage(next,rules) };
     }
@@ -165,7 +166,10 @@ internal static class EvolutionEngine
     private static readonly IReadOnlyDictionary<(string,int),EvolutionBranch> ByIndex=All.Values.ToDictionary(x=>(x.Race,x.Index));
     public static IEnumerable<EvolutionBranch> ForRace(string race)=>All.Values.Where(x=>x.Race==race);
     public static EvolutionBranch? Current(Progress p)=>ByIndex.GetValueOrDefault((p.Race,p.Evolution.Branch));
-    public static string Name(Progress p)=>Current(p)?.Id??"lineal";
+    // Ascensión derivada de contadores persistentes. Conserva la rama y sus bonificaciones.
+    public static bool Humanoid(Progress p)=>p.Race=="humano" && p.Level>=50 &&
+        p.Xp>=ExperienceEngine.Threshold(50) && p.Evolution is { Branch: >=1 and <=5, Kills: >=250, Elites: >=10, Bosses: >=3 };
+    public static string Name(Progress p)=>Humanoid(p)?"Humanoid · "+Current(p)?.Id:Current(p)?.Id??"lineal";
     public static int Bonus(Progress p,EnemyClass kind,bool mission)
     {
         if(p.Race=="vampiro") return 0; // unapproved legacy branch bonuses suspended

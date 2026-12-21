@@ -819,7 +819,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             _necrotic.TryGetValue(token.AccountId,out var prior);
             bool same=prior.Token==token&&prior.Epoch==epoch;
             var window=same?prior.Window:new NecroticWindow(0,prior.Window.Ready);
-            var next=window.Advance(now,true,p.TPlayer.statLife,p.TPlayer.statLifeMax);
+            var next=window.Advance(now,true,p.TPlayer.statLife,p.TPlayer.statLifeMax,profile.State);
             bool activation=next.Ready!=window.Ready;
             var fallback=same&&window.Until>now?prior.Fallback:NecroticFallback.Start(now);
             if(next.Until<=now)
@@ -888,7 +888,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         else if(ready>0) state="enfriamiento";
         player.SendInfoMessage($"Protección necrótica | {state} | restante {(until+999)/1000}s | recarga {(ready+999)/1000}s");
         player.SendInfoMessage($"Método de esquive: {method} | prueba de inmunidad local pendiente del cliente.");
-        player.SendInfoMessage($"Pasiva innata: esquive racial al {NecroticWindow.ThresholdPercent}% de vida o menos | 30s | renovación cada 15s si sigues al umbral | sin esencia.");
+        player.SendInfoMessage($"Pasiva innata: esquive racial al {NecroticWindow.ThresholdPercent}% de vida o menos | 30s + Inteligencia | recarga 15s - Dominio | sin esencia.");
     }
 
     // The resistance attribute unlocks the single native Endurance buff at
@@ -1469,6 +1469,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
 
     private static void ShowXp(TSPlayer p,Progress state)
     {
+        ShowAscension(p,state);
         var e=state.Evolution;
         string next=state.Level>=ExperienceEngine.MaxLevel?"nivel máximo":$"faltan {ExperienceEngine.Remaining(state)} XP";
         p.SendInfoMessage($"Nivel {state.Level}/{ExperienceEngine.MaxLevel} | XP {state.Xp} | {next} | rango {EvolutionEngine.Rank(state.Level)}");
@@ -1577,6 +1578,14 @@ public sealed class OriginsPlugin : TerrariaPlugin
     {
         var view=ProgressView(args.Player);
         if(view?.Saved is { } profile) ShowXp(args.Player,profile.State);
+    }
+
+    private static void ShowAscension(TSPlayer p,Progress state)
+    {
+        if(!EvolutionEngine.Humanoid(state)) return;
+        p.SendSuccessMessage("Humanoid | +50% XP base y +1 punto adicional por nivel. Conservas tu rama.");
+        p.SendInfoMessage("Adaptación | daño +35% y +0,5% por punto de Adaptabilidad hasta +75% en total.");
+        p.SendInfoMessage("Resiliencia superior | con Determinación recuperas 10% del daño, 50% a media vida y 80% al 25% de vida o menos. Valores base.");
     }
 
     private void EvolutionCommand(CommandArgs args)
@@ -1709,6 +1718,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             if(Races.All.TryGetValue(state.Race,out var spec))
                 p.SendInfoMessage($"{spec.Resource}: {RacialSkills.Resource(state)}/100 | {spec.SkillName}");
             if(state.Race=="vampiro" && core.Config is { } rules) BloodStatus(p,view,rules);
+            ShowAscension(p,state);
             if(state.Race=="no_muerto") ShowNecrotic(p,view.Session);
             if(state.Race=="demonio") p.SendInfoMessage($"Pasiva infernal | lava, bloques calientes y En llamas | {(core.Config?.Mode=="active"&&CanInfernal(p)?"Piel de obsidiana automática":"pausada")}");
             if(state.Race=="demonio")

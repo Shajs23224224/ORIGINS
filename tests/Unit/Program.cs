@@ -1488,6 +1488,27 @@ Test("Pesca: bonos nativos por umbral, afinidad genética, caña y renovación s
     Assert(!LuckEngine.ShouldRefreshNative(180,true,true));
     Assert(!LuckEngine.ShouldRefreshNative(36000,true,true));
 });
+Test("Ascensión humana conserva la rama y respeta umbrales", () =>
+{
+    using var store=new ProfileStore(Db());
+    var h=Races.Choose(Join(store,Player()),"humano",true,rules,1000).Next;
+    var a=h with { Level=50,Xp=49000,FreePoints=0,Evolution=new(2,250,10,3,0,0) };
+    Assert(EvolutionEngine.Humanoid(a)&&EvolutionEngine.Name(a).Contains("humano_campeon"));
+    foreach(var x in new[]{a with { Race="elfo" },a with { Level=49 },a with { Xp=48999 },
+        a with { Evolution=a.Evolution with { Branch=0 } },a with { Evolution=a.Evolution with { Bosses=2 } },
+        a with { Evolution=a.Evolution with { Kills=249 } },a with { Evolution=a.Evolution with { Elites=9 } }})
+        Assert(!EvolutionEngine.Humanoid(x)&&!EvolutionEngine.Name(x).Contains("Humanoid"));
+    var reward=ExperienceEngine.AddXp(a,rules,1000,EnemyClass.PreHardmodeBoss);
+    Assert(reward.Xp==50900&&reward.FreePoints==2&&reward.Evolution.Branch==2);
+    Assert(AttributeEngine.DamagePercent(a,false)==35);
+    Assert(AttributeEngine.DamagePercent(a with { Attributes=a.Attributes.SetItem(AttributeEngine.Key("adaptabilidad"),100) },false)==75);
+    foreach(var (hp,bps) in new[]{(201,1000),(200,5000),(100,8000)})
+        Assert(RacialPassives.RateExact(a,rules,hp,400,true,false)==Math.Round(GeneticsEngine.Advantage(bps,(GeneticQuality)a.Evolution.GeneticQuality)));
+    Assert(RacialPassives.HitHealingCap(a,rules,200,400)==400);
+    Assert(RacialPassives.RateExact(RacialSkills.SetResource(a,0),rules,100,400,true,false)==0);
+    var undead=a with { Race="no_muerto",Attributes=a.Attributes.SetItem(AttributeEngine.Key("dominio"),100).SetItem(AttributeEngine.Key("inteligencia"),10) };
+    Assert(new NecroticWindow().Advance(0,true,50,100,undead)==new NecroticWindow(33000,11250));
+});
 Test("Resiliencia: 35/40/45%, siete genéticas, umbral inclusivo y cupo exclusivo", () =>
 {
     using var store=new ProfileStore(Db());var p=Join(store,Player());

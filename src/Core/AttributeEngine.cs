@@ -32,7 +32,8 @@ internal static class AttributeEngine
         if(!p.Attributes.ContainsKey(Key(id))&&p.Attributes.Count>=128) return (null,"Capacidad de atributos agotada.");
         return (new(Guid.NewGuid(),"attribute_assign",profile.Revision,p with { FreePoints=p.FreePoints-amount,Attributes=p.Attributes.SetItem(Key(id),current+amount) }),"");
     }
-    public static double DamagePercent(Progress p,bool critical)=>Effective(p,"fuerza")*.5+(critical?Effective(p,"destreza")*.5:0);
+    public static double DamagePercent(Progress p,bool critical)=>
+        (EvolutionEngine.Humanoid(p)?35+Math.Min(40,Points(p,"adaptabilidad")*.5):0)+Effective(p,"fuerza")*.5+(critical?Effective(p,"destreza")*.5:0);
     public static double HealingFactor(Progress p)=>1+Effective(p,"vitalidad")*.005;
     public static double VitalPulse(Progress p)=>Effective(p,"vitalidad")*.05;
     // +4% de frecuencia de regeneración por punto efectivo de Vitalidad.

@@ -32,6 +32,7 @@ internal static class RacialPassives
         {
             "vampiro" => 100L*hp<=(long)max*rules.Drain.CriticalAtOrBelowPercent
                 ?rules.Drain.CriticalBps:rules.Stages.Last(s=>s.Xp<=p.Xp).BaseBps??rules.Drain.BaseBps,
+            "humano" when EvolutionEngine.Humanoid(p) => critical?8000:2L*hp<=max?5000:1000,
             "humano" when critical =>3500+500*bonus,
             "demonio" when active =>300+25*bonus,
             "licántropo" or "licantropo" when !day =>200+25*bonus,
@@ -55,7 +56,7 @@ internal static class RacialPassives
     // Resiliencia puede recuperar una vida máxima por ventana móvil de un segundo.
     // El cupo normal sigue intacto para recuperación periódica, otros atributos y razas.
     public static int HitHealingCap(Progress p,Rules rules,int hp,int max) =>
-        p.Race=="humano" && hp>0 && max>0 && 100L*hp<=25L*max && RacialSkills.Resource(p)>0
+        p.Race=="humano" && hp>0 && max>0 && 100L*hp<=(EvolutionEngine.Humanoid(p)?50L:25L)*max && RacialSkills.Resource(p)>0
             ? Math.Max(max,HealingCap(p,rules)) : HealingCap(p,rules);
     public static double KillHealExact(Progress p,bool boss,bool day,int hp,int max)
     {
@@ -131,13 +132,18 @@ internal readonly record struct NecroticWindow(long Until,long Ready)
     public const int CooldownMs=15000;
     public const int Buff=Terraria.ID.BuffID.ShadowDodge;
     public static bool Critical(int hp,int max)=>hp>0&&max>0&&hp<=max&&100L*hp<=ThresholdPercent*(long)max;
-    public NecroticWindow Advance(long now,bool eligible,int hp,int max)
+    public NecroticWindow Advance(long now,bool eligible,int hp,int max,Progress? progress=null)
     {
         if(!eligible) return new(0,Ready);
-        if(Critical(hp,max)&&now>=Ready) return new(now+DurationMs,now+CooldownMs);
+        if(Critical(hp,max)&&now>=Ready)
+        {
+            long duration=progress is null?DurationMs:(long)Math.Round(DurationMs*AttributeEngine.DurationFactor(progress));
+            long recharge=progress is null?CooldownMs:(long)Math.Round(CooldownMs*AttributeEngine.CooldownFactor(progress));
+            return new(now+duration,now+recharge);
+        }
         return this with { Until=Until>now?Until:0 };
     }
-    public int Ticks(long now)=>Until<=now?0:(int)Math.Min(1800,((Until-now)*60+999)/1000);
+    public int Ticks(long now)=>Until<=now?0:(int)Math.Min(short.MaxValue,((Until-now)*60+999)/1000);
 }
 
 // One fallback at a time, preemptively sent while the existing ward is live.
