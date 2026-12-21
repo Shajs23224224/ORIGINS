@@ -13,7 +13,7 @@ using Host = TShockAPI.TShock;
 namespace Origins.Integration;
 
 [ApiVersion(2, 1)]
-public sealed class OriginsPlugin : TerrariaPlugin
+public sealed partial class OriginsPlugin : TerrariaPlugin
 {
     public override string Name => "Origins";
     public override string Author => "ORIGINS";
@@ -183,6 +183,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         public double ProtectionFraction;
         public readonly HumanoidAdaptation Adaptation=new();
         public long NativeEnduranceUntil;
+        public long GuardUntil,NextPrecaution;
         public long ProtectedHp;
         public long Hits,DrainHp,RecoveryHp,Uncertain;
         public double RecoveryFraction, KillFraction;
@@ -469,6 +470,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         FlushDrain(core);
         HealthUpdate(core);
         long tick=Environment.TickCount64;
+        if(_rescuePulse.Due(tick)) UpdateSurvival(core,tick);
         CheckExploration(core);
         if(_infernalPulse.Due(tick)) InfernalProtectionUpdate(core);
         UpdateLavaContacts(core);
@@ -593,6 +595,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     }
     private void Death(object? sender, GetDataHandlers.KillMeEventArgs args)
     {
+        if(args.Handled||RescueDeath(args)) return;
         Count(Signal.Death);
         if (args.Player.Account is { } account && args.PlayerId == args.Player.Index)
         { InvalidateLife(args.Player.Index); _core?.Profiles?.Life(args.Player.Index, account.ID, false); }
@@ -1167,7 +1170,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     _healHits.Enqueue(new(loss.AttackerSlot,attacker,loss.AttackerEpoch,loss.Loss,false,false,now));
                 else Interlocked.Decrement(ref _healQueued);
             }
-            int adaptation=EvolutionEngine.Humanoid(profile.State)?life.Adaptation.Record(loss.At):0;
+            int adaptation=EvolutionEngine.Humanoid(profile.State)?life.Adaptation.Record(loss.At,AbsoluteSurvival.Gain(profile.State)):0;
             if(life.Sync.Pending!=null||life.Sync.Blocked) continue;
             var bonus=RacialEffects.Protection(profile.State,lunar);
             int amount=DamageProtection.Compensation(loss.Loss,p.TPlayer.statDefense,
@@ -1353,7 +1356,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(action=="recurso" && args.Parameters.Count==0)
         {
             if(EvolutionEngine.Humanoid(profile.State))
-                p.SendInfoMessage($"Adaptación al daño | {life.Adaptation.Current(monotonic)}% / 50% | +2 puntos por golpe recibido");
+                p.SendInfoMessage($"Adaptación al daño | {life.Adaptation.Current(monotonic)}% / 50% | +{AbsoluteSurvival.Gain(profile.State)} por golpe | rescate {Math.Min(100,life.Adaptation.Current(monotonic)/10*20)}% | recarga {Math.Max(0,_survivalReady.GetValueOrDefault(token.AccountId)-monotonic+999)/1000}s");
             var innate=AbilityCatalog.All[race.Skill];
             var terms=AbilityCatalog.Terms(profile.State,innate,rules);
             long ready=profile.State.Abilities.GetValueOrDefault(race.Skill,new Skill(1,0)).ReadyUtc;
@@ -1588,7 +1591,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
     {
         if(!EvolutionEngine.Humanoid(state)) return;
         p.SendSuccessMessage("Humanoid | +50% XP base y +1 punto adicional por nivel. Conservas tu rama.");
-        p.SendInfoMessage("Adaptación al daño | +2 puntos por impacto hasta 50%. Tras 10 s sin golpes pierde 2 puntos cada 2 s. Consulta /recurso.");
+        p.SendInfoMessage("Supervivencia absoluta | personaje clásico | cada 10% de adaptación da 20% de probabilidad de rescate. Consume la adaptación.");
+        p.SendInfoMessage("Adaptación al daño | +2 a 5 puntos por impacto hasta 50%. Tras 10 s sin golpes pierde 2 puntos cada 2 s. Consulta /recurso.");
         p.SendInfoMessage("Adaptación | daño +35% y +0,5% por punto de Adaptabilidad hasta +75% en total.");
         p.SendInfoMessage("Resiliencia superior | con Determinación recuperas 10% del daño, 50% a media vida y 80% al 25% de vida o menos. Valores base.");
     }
@@ -1868,7 +1872,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.25-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.26-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

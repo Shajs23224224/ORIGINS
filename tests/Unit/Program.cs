@@ -223,6 +223,29 @@ Test("Demonio: inmunidad nativa a lava y bloques calientes desde nivel 1, sin fu
     Assert(RacialPassives.InfernalDurationTicks==360&&
         RacialPassives.InfernalRefreshTicks>=120&&RacialPassives.InfernalRefreshTicks<RacialPassives.InfernalDurationTicks);
 });
+Test("Supervivencia absoluta: cinco tramos, límites y escalado", () =>
+{
+    using var store=new ProfileStore(Db());
+    var human=Races.Choose(Join(store,Player()),"humano",true,rules,1000).Next;
+    var p=human with { Level=50,Xp=49000,Evolution=new(2,250,10,3,0,0) };
+    Assert(AbsoluteSurvival.Roll(human,50,400,0)==null);
+    Assert(AbsoluteSurvival.Roll(p with { Race="elfo" },50,400,0)==null);
+    Assert(AbsoluteSurvival.Roll(p,50,0,0)==null);
+    for(int charge=0;charge<=50;charge++)
+    for(int roll=0;roll<100;roll++)
+    {
+        var result=AbsoluteSurvival.Roll(p,charge,400,roll);
+        Assert(result.HasValue==(roll<charge/10*20));
+        if(result.HasValue) Assert(result.Value==new Rescue(charge/10*20,3000,60000));
+    }
+    var high=p with { Attributes=p.Attributes.SetItem("or_stat_adaptabilidad",75)
+        .SetItem("or_stat_inteligencia",100000).SetItem("or_stat_dominio",100000).SetItem("or_stat_vitalidad",100000) };
+    Assert(AbsoluteSurvival.Roll(high,50,400,99)==new Rescue(200,9000,10000));
+    var shield=new HumanoidAdaptation();
+    Assert(AbsoluteSurvival.Gain(p)==2&&AbsoluteSurvival.Gain(high)==5);
+    for(int i=0;i<10;i++) shield.Record(i,AbsoluteSurvival.Gain(high));
+    Assert(shield.Current(10)==50);
+});
 Test("Adaptación gradual, caducidad, independencia y resistencia multiplicativa", () =>
 {
     var shield=new HumanoidAdaptation();

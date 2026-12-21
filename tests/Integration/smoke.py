@@ -153,7 +153,7 @@ def run(lab, number, clients):
                 time.sleep(2 if number>=6 else .4)
         try:
             wait("Server started",seconds=450)
-            check("Plugin Origins v0.12.22.0" in read() and "TShock 6.2.1.0" in read() and
+            check("Plugin Origins v0.12.26.0" in read() and "TShock 6.2.1.0" in read() and
                   "Terraria Server v1.4.5.8" in read(),f"arranque {number} con TShock 6.2.1 y Terraria 1.4.5.8")
             yield command, connect
         finally:
@@ -212,6 +212,44 @@ def smoke(lab,protection_test=False):
         subprocess.run(["dotnet","build",str(lab_project),"-c","Release","-m:1",
                         "-p:UseSharedCompilation=false","-p:RestorePackagesWithLockFile=false"],check=True)
         shutil.copy2(lab_project.parent/"bin/Release/net9.0/Origins.CombatLab.dll",plugins/"Origins.CombatLab.dll")
+        if "--humanoid" in sys.argv:
+            name="AscensoTest"
+            prefix="!originslab "+name+" "+name+" "
+            with run(lab,1,clients) as (cmd,connect):
+                cmd("!group addperm default origins.skill","Group default has been modified successfully")
+                with connect(name) as c:
+                    c.command("/raza elegir humano")
+                    c.until("Usa /raza confirmar")
+                    c.command("/raza confirmar")
+                    c.until("Raza confirmada: humano")
+            id=account(name)
+            sql("update profile set xp=49000,stage='maestro' where account_id=?",(id,))
+            sql("update progress set level=50,evolution_branch=2,kills_total=250,elite_kills=10,boss_kills=3 where account_id=?",(id,))
+            sql("insert into attribute values(?, 'or_stat_adaptabilidad', 75)",(id,))
+            with run(lab,2,clients) as (cmd,connect):
+                with connect(name) as c:
+                    c.command("/perfil")
+                    c.until("Humanoid")
+                    for i in range(10):
+                        npc_log=cmd(prefix+"protection-npc",r"PROTECT_NPC [0-9]+ daño 60")
+                        npc=int(re.search(r"PROTECT_NPC (\d+)",npc_log).group(1))
+                        c.send(16,struct.pack("<Bhh",c.slot,80,100))
+                        c.send(117,struct.pack("<BBhhBBB",c.slot,2,npc,60,1,0,255))
+                        time.sleep(.14)
+                        c.send(16,struct.pack("<Bhh",c.slot,20,100))
+                        time.sleep(.18)
+                        c.command("/recurso")
+                        c.until(f"Adaptación al daño | {(i+1)*5}%")
+                        print("hit",i+1,flush=True)
+                        time.sleep(.42)
+                    c.send(118,struct.pack("<BBhhBB",c.slot,2,npc,100,1,0))
+                    c.waitpacket(12)
+                    c.waitpacket(62)
+                    c.until("Supervivencia absoluta | 25 HP")
+                    c.command("/recurso")
+                    c.until("Adaptación al daño | 0%")
+                    check(True,"Humanoid: rescate con 25 HP, reaparición, esquive y consumo de adaptación")
+            return
         with run(lab,1,clients) as (cmd,connect):
             cmd("!group addperm default origins.skill","Group default has been modified successfully")
             with connect("NecroticoApi") as probe:
@@ -575,13 +613,13 @@ def smoke(lab,protection_test=False):
         check(config.exists() and db.exists() and "firma enlazada" in (lab/"test-1.log").read_text(), "firma OTAPI enlazada y configuración y SQLite creadas con la DLL sola")
         check(json.loads(config.read_text())["mode"]=="active","active inicial con la DLL sola")
         original=config.read_text()
-        cmd("estado","ORIGINS 0.12.22-dev .*active")
+        cmd("estado","ORIGINS 0.12.26-dev .*active")
         cmd("prueba",r"\+2 HP teóricos")
         before=cmd("diagnostico","errores 0")
         check("SSC activo" in before and "SQLite v9" in before, "SSC activo y esquema 9")
         with connect("OriginsUno") as one:
             one.command("/origins")
-            one.until("ORIGINS 0.12.22-dev")
+            one.until("ORIGINS 0.12.26-dev")
             one.command("/perfil")
             one.until("Raza Sin elegir | Nivel 1 | XP 0")
             one.until("Visitas 1")
@@ -618,7 +656,7 @@ def smoke(lab,protection_test=False):
                 while time.monotonic()<limit and sql("select played_ms from progress where account_id=?",(first,))[0][0]<30000:
                     time.sleep(2)
                     one.command("/origins")
-                    one.until("ORIGINS 0.12.22-dev")
+                    one.until("ORIGINS 0.12.26-dev")
                 check(sql("select played_ms from progress where account_id=?",(first,))[0][0]>=30000,
                       "guardado automático tras 30 s antes de la salida")
         after=cmd("diagnostico","errores 1")
@@ -637,7 +675,7 @@ def smoke(lab,protection_test=False):
         con.execute("update progress set level=20,free_points=6,determination=45 where account_id=?",(first,))
         con.execute("insert into attribute values(?, 'vitalidad', 15)",(first,))
         con.execute("insert into ability(account_id,code,ready_utc,rank) values(?, 'superacion', 2100000000, 3)",(first,))
-    (plugins/dll.name).rename(plugins/"Origins-0.12.22-dev.dll")
+    (plugins/dll.name).rename(plugins/"Origins-0.12.26-dev.dll")
     with run(lab,2,clients) as (cmd,connect):
         cmd("prueba",r"\+3 HP teóricos")
         check(True,"el reinicio conserva la configuración editada y reconoce la DLL con nombre de versión")
@@ -1147,7 +1185,7 @@ def smoke(lab,protection_test=False):
             for mode in ("observe","active"):
                 owner.command("/originsowner modo "+mode)
                 owner.until("OWNER modo guardado: "+mode)
-                cmd("estado","ORIGINS 0.12.22-dev .*"+mode)
+                cmd("estado","ORIGINS 0.12.26-dev .*"+mode)
                 check(json.loads(config.read_text())["mode"]==mode,"modo persistente desde el juego: "+mode)
             owner.command("/origins owner perfil OrigenRaza1")
             owner.until("OWNER perfil | vampiro")

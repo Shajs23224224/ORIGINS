@@ -9,17 +9,23 @@ internal sealed class HumanoidAdaptation
     private int percent;
     public int Current(long now)
     {
-        long idle=Math.Max(0,now-lastHit);
-        return (int)Math.Max(0,percent-2*(Math.Max(0,idle-10000)/2000));
+        lock(this)
+        {
+            long idle=Math.Max(0,now-lastHit);
+            return (int)Math.Max(0,percent-2*(Math.Max(0,idle-10000)/2000));
+        }
     }
-    public int Record(long now)
+    public int Record(long now,int gain=2)
     {
-        int before=Current(now);
-        percent=Math.Min(50,before+2);
-        lastHit=now;
-        return before; // The new stack protects subsequent hits only.
+        lock(this)
+        {
+            int before=Current(now);
+            percent=Math.Min(50,before+Math.Clamp(gain,2,5));
+            lastHit=now;
+            return before;
+        }
     }
-    public void Reset() => percent=0;
+    public void Reset() { lock(this) percent=0; }
 }
 
 // Compensation is based exclusively on a nonlethal loss that was actually
