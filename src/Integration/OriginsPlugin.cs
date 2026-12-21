@@ -181,6 +181,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     {
         public bool PendingVampireDrain, PendingProtection;
         public double ProtectionFraction;
+        public readonly HumanoidAdaptation Adaptation=new();
         public long NativeEnduranceUntil;
         public long ProtectedHp;
         public long Hits,DrainHp,RecoveryHp,Uncertain;
@@ -1084,7 +1085,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
             // no debe permitir otro envío incierto dentro de la misma vida.
             foreach(var entry in _health.Values)
             {
-                entry.Sync.Pause(); entry.ProtectionFraction=0;
+                entry.Sync.Pause(); entry.ProtectionFraction=0; entry.Adaptation.Reset();
                 if(entry.Sync.Pending!=null) { entry.Sync.Fail(); Interlocked.Increment(ref _healUnknown); }
             }
             return;
@@ -1166,11 +1167,12 @@ public sealed class OriginsPlugin : TerrariaPlugin
                     _healHits.Enqueue(new(loss.AttackerSlot,attacker,loss.AttackerEpoch,loss.Loss,false,false,now));
                 else Interlocked.Decrement(ref _healQueued);
             }
+            int adaptation=EvolutionEngine.Humanoid(profile.State)?life.Adaptation.Record(loss.At):0;
             if(life.Sync.Pending!=null||life.Sync.Blocked) continue;
             var bonus=RacialEffects.Protection(profile.State,lunar);
             int amount=DamageProtection.Compensation(loss.Loss,p.TPlayer.statDefense,
                 Main.masterMode ? 1 : Main.expertMode ? .75 : .5,bonus,ref life.ProtectionFraction,
-                nativeEndurance:loss.NativeEndurance&&(AttributeEngine.NativeResistance(profile.State)||RacialPassives.BloodGod(profile.State)));
+                nativeEndurance:loss.NativeEndurance&&(AttributeEngine.NativeResistance(profile.State)||RacialPassives.BloodGod(profile.State)),adaptation:adaptation);
             SendHeal(p,life,life.Sync.Protect(Interlocked.Increment(ref _healthSequence),
                 loss.Loss,amount,loss.Hp,loss.Max,now),protection:true);
         }
@@ -1350,6 +1352,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
         { p.SendErrorMessage("Usa /habilidad lista, info, usar, aprender o mejorar."); return; }
         if(action=="recurso" && args.Parameters.Count==0)
         {
+            if(EvolutionEngine.Humanoid(profile.State))
+                p.SendInfoMessage($"Adaptación al daño | {life.Adaptation.Current(monotonic)}% / 50% | +2 puntos por golpe recibido");
             var innate=AbilityCatalog.All[race.Skill];
             var terms=AbilityCatalog.Terms(profile.State,innate,rules);
             long ready=profile.State.Abilities.GetValueOrDefault(race.Skill,new Skill(1,0)).ReadyUtc;
@@ -1584,6 +1588,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
     {
         if(!EvolutionEngine.Humanoid(state)) return;
         p.SendSuccessMessage("Humanoid | +50% XP base y +1 punto adicional por nivel. Conservas tu rama.");
+        p.SendInfoMessage("Adaptación al daño | +2 puntos por impacto hasta 50%. Tras 10 s sin golpes pierde 2 puntos cada 2 s. Consulta /recurso.");
         p.SendInfoMessage("Adaptación | daño +35% y +0,5% por punto de Adaptabilidad hasta +75% en total.");
         p.SendInfoMessage("Resiliencia superior | con Determinación recuperas 10% del daño, 50% a media vida y 80% al 25% de vida o menos. Valores base.");
     }
@@ -1863,7 +1868,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.24-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.25-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

@@ -223,6 +223,26 @@ Test("Demonio: inmunidad nativa a lava y bloques calientes desde nivel 1, sin fu
     Assert(RacialPassives.InfernalDurationTicks==360&&
         RacialPassives.InfernalRefreshTicks>=120&&RacialPassives.InfernalRefreshTicks<RacialPassives.InfernalDurationTicks);
 });
+Test("Adaptación gradual, caducidad, independencia y resistencia multiplicativa", () =>
+{
+    var shield=new HumanoidAdaptation();
+    for(int i=0;i<30;i++) Assert(shield.Record(1000L*i)==Math.Min(50,i*2));
+    Assert(shield.Current(39000)==50&&shield.Current(40999)==50&&shield.Current(41000)==48);
+    Assert(shield.Current(89000)==0&&shield.Record(89000)==0&&shield.Current(89001)==2);
+    Assert(new HumanoidAdaptation().Current(89001)==0);
+    shield.Reset();
+    Assert(shield.Current(89001)==0);
+    using var store=new ProfileStore(Db());
+    var p=Races.Choose(Join(store,Player()),"humano",true,rules,1000).Next;
+    var b=RacialEffects.Protection(p,LunarEvent.None);
+    double carry=0;
+    Assert(DamageProtection.Compensation(100,0,1,b,ref carry,adaptation:80)==50);
+    var fortified=b with { Resistance=20 };
+    Assert(DamageProtection.Compensation(100,0,1,fortified,ref carry,false,50)==60);
+    Assert(DamageProtection.Compensation(90,0,1,fortified,ref carry,true,50)==50);
+    Assert(DamageProtection.Compensation(100,0,1,b with { Resistance=94 },ref carry,false,50)==95);
+    Assert(DamageProtection.Compensation(1,0,1,b,ref carry,false,50)==0);
+});
 Test("Resistencia porcentual: 7/40/50/100 puntos, fracciones y afinidad, sin defensa plana", () =>
 {
     using var store=new ProfileStore(Db());var profile=Join(store,Player());
