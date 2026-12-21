@@ -1863,7 +1863,7 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.22-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.24-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")

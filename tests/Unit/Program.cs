@@ -1501,6 +1501,8 @@ Test("Ascensión humana conserva la rama y respeta umbrales", () =>
     var reward=ExperienceEngine.AddXp(a,rules,1000,EnemyClass.PreHardmodeBoss);
     Assert(reward.Xp==50900&&reward.FreePoints==2&&reward.Evolution.Branch==2);
     Assert(AttributeEngine.DamagePercent(a,false)==35);
+    Assert(RacialEffects.Damage(a,100,false,400,400,LunarEvent.None)==135);
+    for(int branch=1;branch<=5;branch++) Assert(EvolutionEngine.Humanoid(a with { Evolution=a.Evolution with { Branch=branch } }));
     Assert(AttributeEngine.DamagePercent(a with { Attributes=a.Attributes.SetItem(AttributeEngine.Key("adaptabilidad"),100) },false)==75);
     foreach(var (hp,bps) in new[]{(201,1000),(200,5000),(100,8000)})
         Assert(RacialPassives.RateExact(a,rules,hp,400,true,false)==Math.Round(GeneticsEngine.Advantage(bps,(GeneticQuality)a.Evolution.GeneticQuality)));
