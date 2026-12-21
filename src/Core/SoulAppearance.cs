@@ -23,6 +23,27 @@ internal static class SoulAppearance
         _=>ProjectileID.BookOfSkullsSkull
     };
 
-    public const int PerArmy=20, Global=80, Reserve=100;
+    // Two complete armies can coexist when the world projectile pool permits.
+    public const int PerArmy=375, Global=750, Reserve=100;
     public static int Count(int extra,int available)=>Math.Clamp(Math.Min(extra,available),0,PerArmy);
+    public static int Budget(int extra,int own,int total,int free)=>
+        Count(extra,Math.Min(own+Global-total,own+free-Reserve));
+
+    // Concentric elliptical rings with room for hundreds of distinct effects.
+    public static (float Radius,float Angle) Orbit(int index,int count,float radius)
+    {
+        int remaining=count, ring=0;
+        while(remaining>0)
+        {
+            int capacity=Math.Max(6,(int)(Math.Tau*radius*.65/22));
+            int inRing=Math.Min(capacity,remaining);
+            if(index<inRing)
+                return (radius,(float)(Math.Tau*(index+.5*(ring%2))/inRing));
+            index-=inRing;
+            remaining-=inRing;
+            radius+=28;
+            ring++;
+        }
+        return (radius,0);
+    }
 }

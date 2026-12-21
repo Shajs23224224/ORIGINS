@@ -1131,10 +1131,19 @@ Test("Nigromante: apariencias nativas por especie y presupuesto visual", () =>
     Assert(SoulAppearance.ForMinion(375)==376);
     Assert(SoulAppearance.ForMinion(946)==93);
     Assert(SoulAppearance.ForMinion(-1)==837);
-    Assert(SoulAppearance.Count(374,80)==20);
+    Assert(SoulAppearance.Count(374,750)==374);
+    Assert(SoulAppearance.Count(375,750)==375);
+    Assert(SoulAppearance.Count(400,750)==375);
+    Assert(SoulAppearance.Budget(374,0,0,999)==374);
+    Assert(SoulAppearance.Budget(374,0,374,625)==374);
+    Assert(SoulAppearance.Budget(374,374,748,50)==324);
+    Assert(SoulAppearance.Budget(374,0,750,249)==0);
+    Assert(SoulAppearance.Budget(374,0,0,100)==0);
     Assert(SoulAppearance.Count(19,80)==19);
     Assert(SoulAppearance.Count(20,3)==3);
     Assert(SoulAppearance.Count(0,80)==0);
+    var orbits=Enumerable.Range(0,375).Select(i=>SoulAppearance.Orbit(i,375,56)).ToArray();
+    Assert(orbits.Distinct().Count()==375&&orbits.Max(o=>o.Radius)<=420&&orbits.Min(o=>o.Radius)==56);
 });
 Test("Selección: caducidad exacta, revocación de permiso y aislamiento", () =>
 {

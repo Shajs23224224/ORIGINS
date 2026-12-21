@@ -13,11 +13,12 @@ namespace Origins.Integration;
 public sealed partial class OriginsPlugin
 {
     private sealed record MinionBirth(uint Key,int Owner,int Type,Session Token,long Order);
-    private sealed record SoulPicture(int Slot,uint Key,int Type,long Birth);
+    private sealed record SoulPicture(int Slot,uint Key,int Type,long RefreshAt);
     private sealed class SoulGroup
     {
         public int Source=-1,Visual=-1;
         public long Epoch;
+        public int Phase;
         public readonly List<SoulPicture> Pictures=[];
     }
     private readonly ConcurrentDictionary<int,MinionBirth> _minionBirths=new();
@@ -88,7 +89,7 @@ public sealed partial class OriginsPlugin
             }
     }
 
-    private SoulPicture? CreatePicture(int type,Vector2 center,Vector2 velocity,long now)
+    private SoulPicture? CreatePicture(int type,Vector2 center,Vector2 velocity,long refreshAt)
     {
         if(_soulPictures.Count>=SoulAppearance.Global ||
            Main.projectile.Take(Main.maxProjectiles).Count(q=>!q.active)<=SoulAppearance.Reserve) return null;
@@ -101,7 +102,7 @@ public sealed partial class OriginsPlugin
         q.friendly=q.hostile=q.tileCollide=false;
         q.timeLeft=180;
         q.aiStyle=0;
-        var picture=new SoulPicture(q.whoAmI,q.key.bits,type,now);
+        var picture=new SoulPicture(q.whoAmI,q.key.bits,type,refreshAt);
         _soulPictures[q.whoAmI]=picture;
         NetMessage.TrySendData(27,-1,-1,null,q.whoAmI);
         return picture;
@@ -124,7 +125,17 @@ public sealed partial class OriginsPlugin
             ClearGroup(group);
             group.Source=source; group.Visual=visual; group.Epoch=epoch;
         }
-        int desired=SoulAppearance.Count(extra,group.Pictures.Count+SoulAppearance.Global-_soulPictures.Count);
+        // Keep a reserve for vanilla attacks and reclaim visual slots if the
+        // rest of the world has filled the pool since our last update.
+        for(int i=group.Pictures.Count-1;i>=0;i--)
+        {
+            var picture=group.Pictures[i];
+            if(Matches(Main.projectile[picture.Slot],picture)) continue;
+            RemovePicture(picture);
+            group.Pictures.RemoveAt(i);
+        }
+        int free=Main.projectile.Take(Main.maxProjectiles).Count(q=>!q.active);
+        int desired=SoulAppearance.Budget(extra,group.Pictures.Count,_soulPictures.Count,free);
         while(group.Pictures.Count>desired)
         {
             RemovePicture(group.Pictures[^1]);
@@ -135,15 +146,18 @@ public sealed partial class OriginsPlugin
         Vector2 anchor=target?.Center??(player.TPlayer.Center+new Vector2(0,-30));
         for(int i=0;i<desired;i++)
         {
-            float angle=(float)(now%8000/8000d*Math.Tau+i*Math.Tau/desired);
-            float radius=target==null?56+12*(i%3):Math.Clamp(Math.Max(target.width,target.height)*.5f+20+8*(i%3),32,120);
+            float firstRadius=target==null?56:Math.Clamp(Math.Max(target.width,target.height)*.5f+20,32,120);
+            var orbit=SoulAppearance.Orbit(i,desired,firstRadius);
+            float angle=(float)(now%8000/8000d*Math.Tau)+orbit.Angle;
+            float radius=orbit.Radius;
             Vector2 center=anchor+new Vector2(MathF.Cos(angle)*radius,MathF.Sin(angle)*radius*.65f);
             // Keep all visuals inside the valid world area.
             center.X=Math.Clamp(center.X,Main.leftWorld+32,Main.rightWorld-32);
             center.Y=Math.Clamp(center.Y,Main.topWorld+32,Main.bottomWorld-32);
             Vector2 velocity=new(-MathF.Sin(angle)*2,MathF.Cos(angle)*1.3f);
             SoulPicture? picture=i<group.Pictures.Count?group.Pictures[i]:null;
-            if(picture!=null&&(!Matches(Main.projectile[picture.Slot],picture)||now-picture.Birth>=1000))
+            bool replacing=picture!=null;
+            if(picture!=null&&(!Matches(Main.projectile[picture.Slot],picture)||now>=picture.RefreshAt))
             {
                 RemovePicture(picture);
                 picture=null;
@@ -152,7 +166,10 @@ public sealed partial class OriginsPlugin
             // periodically so a locally expired picture cannot vanish forever.
             if(picture==null)
             {
-                picture=CreatePicture(visual,center,velocity,now);
+                // Initial replacements are spread over four pulses. Thereafter
+                // refresh every second to recover locally expired effects.
+                long refreshAt=now+(desired>80&&!replacing?250L*(1+i%4):1000);
+                picture=CreatePicture(visual,center,velocity,refreshAt);
                 if(picture==null)
                 {
                     while(group.Pictures.Count>i)
@@ -169,9 +186,13 @@ public sealed partial class OriginsPlugin
                 var q=Main.projectile[picture.Slot];
                 q.Center=center;
                 q.velocity=velocity;
-                NetMessage.TrySendData(27,-1,-1,null,q.whoAmI);
+                // Alternate position packets for large armies. All pictures
+                // remain allocated; this only reduces network update frequency.
+                if(desired<=80||(i&1)==group.Phase)
+                    NetMessage.TrySendData(27,-1,-1,null,q.whoAmI);
             }
         }
+        group.Phase^=1;
         _soulStatus[token]=(group.Pictures.Count,source,visual);
     }
 
