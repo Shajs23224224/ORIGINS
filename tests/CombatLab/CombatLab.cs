@@ -24,6 +24,14 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
     {
         if(q.active&&_fixtureKeys.Contains(q.key.bits)) e.ContinueExecution=false;
     }
+    private NPC? _abigailTarget;
+    private int _abigailHits;
+    private float _abigailKB;
+    private void AbigailStrike(NPC n,HookEvents.Terraria.NPC.StrikeNPCEventArgs e)
+    {
+        if(ReferenceEquals(n,_abigailTarget)&&e.entity is Player)
+        { _abigailHits++; _abigailKB=e.knockBack; }
+    }
     private int _damageGeneration=-1;
     private Microsoft.Xna.Framework.Vector2? _dryPosition;
     public override void Initialize()
@@ -32,6 +40,7 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
         Commands.ChatCommands.Add(_command);
         ServerApi.Hooks.GameUpdate.Register(this,Update);
         HookEvents.Terraria.Projectile.Update+=FreezeFixture;
+        HookEvents.Terraria.NPC.StrikeNPC+=AbigailStrike;
     }
     // Inspect the exact deployed server's native method bodies. This does not
     // copy the game code. It verifies the flag constant at the send call.
@@ -103,6 +112,58 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 Main.time=0;
                 Main.bloodMoon=request.Mode=="calendar-blood";
                 Console.WriteLine($"CALENDAR {request.Mode}");
+                return;
+            }
+            if(request.Mode.StartsWith("abigail-"))
+            {
+                if(request.Mode=="abigail-report")
+                {
+                    Console.WriteLine(FormattableString.Invariant($"ABIGAIL_REPORT {_abigailHits} KB {_abigailKB:0.##} HP {_abigailTarget?.life}"));
+                    return;
+                }
+                if(_abigailTarget!=null) _abigailTarget.active=false;
+                foreach(var old in Main.projectile.Where(q=>q.active&&q.owner==last.Index&&(q.minion||q.sentry)))
+                    old.active=false;
+                _fixtureKeys.Clear();
+                Main.hardMode=false;
+                if(request.Mode=="abigail-clear")
+                {
+                    _abigailTarget=null;
+                    Console.WriteLine("ABIGAIL_CLEAR");
+                    return;
+                }
+                string[] parts=request.Mode.Split('-');
+                bool ruthless=parts[1]=="ruthless";
+                int counters=int.Parse(parts[2]);
+                Main.hardMode=parts[3]=="hard";
+                var actor=last.TPlayer;
+                var item=new Item();
+                item.SetDefaults(5114);
+                if(ruthless&&!item.Prefix(PrefixID.Ruthless)) throw new InvalidOperationException("Prefijo no aplicado");
+                for(int i=0;i<=counters;i++)
+                {
+                    int generation=++_fixtureGeneration;
+                    var q=Projectile.NewProjectileSetup(new ProjectileKey(last.Index,11+generation%100,generation));
+                    q.SetDefaults(i==counters?ProjectileID.AbigailMinion:ProjectileID.AbigailCounter);
+                    q.owner=last.Index;
+                    q.Center=actor.Center;
+                    q.originalDamage=item.damage;
+                    q.damage=actor.GetWeaponDamage(item);
+                    q.knockBack=actor.GetWeaponKnockback(item,item.knockBack);
+                    _fixtureKeys.Add(q.key.bits);
+                    q.FinalizeProjectile();
+                }
+                int idx=NPC.NewNPC(new EntitySource_DebugCommand(),(int)actor.Center.X,(int)actor.Center.Y,NPCID.BlueSlime);
+                _abigailTarget=Main.npc[idx];
+                _abigailTarget.Center=actor.Center;
+                _abigailTarget.life=_abigailTarget.lifeMax=20000;
+                _abigailTarget.defense=100;
+                _abigailTarget.aiStyle=-1;
+                _abigailTarget.noGravity=true;
+                _abigailTarget.knockBackResist=0.5f;
+                _abigailHits=0;
+                _abigailKB=-1;
+                Console.WriteLine(FormattableString.Invariant($"ABIGAIL_FIXTURE {item.damage} KB {item.knockBack:0.##} PREFIX {item.prefix} COUNTERS {counters} HARD {Main.hardMode}"));
                 return;
             }
             if(request.Mode=="summon-catalog")
@@ -375,6 +436,7 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
             if(_command!=null) Commands.ChatCommands.Remove(_command);
             ServerApi.Hooks.GameUpdate.Deregister(this,Update);
             HookEvents.Terraria.Projectile.Update-=FreezeFixture;
+            HookEvents.Terraria.NPC.StrikeNPC-=AbigailStrike;
         }
         base.Dispose(disposing);
     }

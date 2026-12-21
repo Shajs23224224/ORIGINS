@@ -2,6 +2,7 @@ using Origins.Application;
 using Origins.Core;
 using Terraria;
 using Terraria.ID;
+using Terraria.GameContent.Items;
 using TShockAPI;
 using Host = TShockAPI.TShock;
 
@@ -11,6 +12,7 @@ public sealed partial class OriginsPlugin
 {
     private readonly Pulse _armyPulse=new(250);
     [ThreadStatic] private static NPC? _soulTarget;
+    [ThreadStatic] private static int _soulNativeCount;
 
     private sealed class Army
     {
@@ -27,10 +29,19 @@ public sealed partial class OriginsPlugin
     private static SummonRole SourceRole(Projectile q)=>
         q.type>=ProjectileID.Count?SummonRole.None:SummonSources.Role(q.type,q.minion,q.sentry,q.minionSlots,q.hostile);
 
-    private static (int Count,int Power,bool Contact) Minions(int slot,NPC? target=null)
+    private readonly record struct SoulAttack(int Damage,float Knockback,Projectile? Source);
+    private sealed class SummonFamily
+    {
+        public int Count;
+        public long PrimaryOrder=long.MinValue;
+        public Projectile? Primary,Body;
+    }
+
+    private (int Count,SoulAttack Attack,bool Contact) Minions(int slot,Session token,NPC? target=null)
     {
         bool contact=false;
-        var families=new Dictionary<int,(int Count,int Power,bool Companion,int BodyPower)>();
+        var families=new Dictionary<int,SummonFamily>();
+        int reference=RecentMinion(slot,token);
         for(int i=0;i<Main.maxProjectiles;i++)
         {
             var q=Main.projectile[i];
@@ -39,32 +50,45 @@ public sealed partial class OriginsPlugin
             if(role!=SummonRole.None)
             {
                 int family=SummonSources.Family(q.type);
-                int power=SummonSources.Power(q.originalDamage,q.damage);
-                var f=families.GetValueOrDefault(family);
-                if(role==SummonRole.Primary) { f.Count++; f.Power+=power; }
-                else { f.Companion=true; f.BodyPower=Math.Max(f.BodyPower,power); }
-                families[family]=f;
+                if(!families.TryGetValue(family,out var f)) families[family]=f=new();
+                if(role==SummonRole.Primary)
+                {
+                    f.Count++;
+                    long order=0;
+                    if(_minionBirths.TryGetValue(i,out var birth)&&birth.Key==q.key.bits&&birth.Token==token)
+                        order=birth.Order;
+                    bool counterFamily=family is ProjectileID.AbigailCounter or ProjectileID.StormTigerGem;
+                    if(f.Primary==null || (counterFamily
+                        ? q.originalDamage>f.Primary.originalDamage||q.originalDamage==f.Primary.originalDamage&&order>=f.PrimaryOrder
+                        : order>=f.PrimaryOrder))
+                    { f.Primary=q; f.PrimaryOrder=order; }
+                }
+                else if(f.Body==null||q.damage>=f.Body.damage) f.Body=q;
             }
-            // Packet 28 does not identify the projectile. Spatial evidence is approximate.
             if(target!=null&&(role!=SummonRole.None||ProjectileID.Sets.MinionShot[q.type]||ProjectileID.Sets.SentryShot[q.type])&&
                Math.Abs(q.Center.X-target.Center.X)<(q.width+target.width)/2+40 &&
                Math.Abs(q.Center.Y-target.Center.Y)<(q.height+target.height)/2+40) contact=true;
         }
-        int count=0,total=0;
-        foreach(var family in families.Values)
-        {
-            if(family.Count>0)
-            {
-                count+=family.Count;
-                total+=family.Power>0?family.Power:family.BodyPower*family.Count;
-            }
-            else if(family.Companion)
-            {
-                count++;
-                total+=family.BodyPower;
-            }
-        }
-        return (count,count==0?0:total/count,contact);
+        int count=families.Values.Sum(f=>Math.Max(f.Count,1));
+        if(!families.TryGetValue(reference,out var selected)) return (count,default,contact);
+        var source=selected.Body??selected.Primary!;
+        var actor=Main.player[slot];
+        int power=SummonSources.Power(source.originalDamage,source.damage);
+        // Terraria's hidden counters get the original item damage (including
+        // its prefix), while the visible body inherits the strongest counter.
+        // Use its current player-scaled damage even during a body transition.
+        if(reference is ProjectileID.AbigailCounter or ProjectileID.StormTigerGem &&
+           selected.Primary is { originalDamage:>0 } counter)
+            power=SummonSources.Power(counter.originalDamage,
+                (int)(counter.originalDamage*actor.minionDamage+0.000005f));
+        else if(power==0&&selected.Primary is { } primary)
+            power=SummonSources.Power(primary.originalDamage,primary.damage);
+        power=(int)Math.Clamp(power*source.Damage_GetProjectileSpecificDamageMultiplier(),0f,5000f);
+        power=SummonSources.StackDamage(reference,power,selected.Count,Main.hardMode,source.scale);
+        // The actual projectile carries the weapon's prefixed knockback and
+        // equipment bonuses. Counters supply it until their body materializes.
+        float kb=SummonSources.Knockback(source.knockBack);
+        return (count,new(power,kb,source),contact);
     }
 
     private static int ArmyLimit(Progress s,HealthLife life,long now)=>
@@ -73,13 +97,15 @@ public sealed partial class OriginsPlugin
     private void ShowArmy(TSPlayer p,Progress s,HealthLife life,long now)
     {
         int limit=ArmyLimit(s,life,now);
-        var m=Minions(p.Index);
+        var m=_tokens.TryGetValue(p.Index,out var session)?Minions(p.Index,session):default;
         string reason=_core?.Config?.Mode!="active"?"requiere modo active":
             !Main.ServerSideCharacter?"requiere SSC":!p.HasPermission("origins.skill")?"falta origins.skill":
             !CanDamage(p)?"en pausa":m.Count==0?"invoca un esbirro o centinela con un báculo":"activo";
         int souls=reason=="activo"?Math.Max(0,limit-m.Count):0;
         p.SendInfoMessage($"{Necromancer.Rank(s.Level).Name} | Cupo {limit} | Nativos {m.Count} | Almas {souls} | {reason}");
         if(_tokens.TryGetValue(p.Index,out var token)) ShowAppearance(p,token);
+        if(m.Attack.Source!=null)
+            p.SendInfoMessage(FormattableString.Invariant($"Alma por golpe {m.Attack.Damage} | Retroceso {m.Attack.Knockback:0.##} | Antes de bonificación racial y defensa | 1 ataque/s por alma"));
         p.SendInfoMessage($"Ejército +{2*Math.Min(375,m.Count+souls)}% | Cosecha +{life.Army.Bonus(now)}% | Vínculo 3% | Último daño de almas {life.Army.LastDamage}");
     }
 
@@ -105,7 +131,7 @@ public sealed partial class OriginsPlugin
                     if(index<0||actor.buffTime[index]<180) p.SetBuff(buff,360);
                 }
             }
-            var m=Minions(p.Index);
+            var m=Minions(p.Index,pair.Value);
             if(m.Count<=0) { DrawSouls(p,pair.Value,life.Epoch,0,null,now); continue; }
             int extra=Math.Max(0,ArmyLimit(state,life,now)-m.Count);
             int wave=Necromancer.Wave(extra,army.Phase);
@@ -122,17 +148,41 @@ public sealed partial class OriginsPlugin
                 target=n; best=distance;
             }
             DrawSouls(p,pair.Value,life.Epoch,extra,target,now);
-            if(target==null||wave==0||m.Power<=0) continue;
+            if(target==null||wave==0||m.Attack.Damage<=0) continue;
             int before=target.life;
             _soulTarget=target;
+            _soulNativeCount=m.Count;
             try
             {
                 target.PlayerInteraction(p.Index);
-                target.StrikeNPC(Math.Min(5000,wave*m.Power),0,actor.direction,false,false,0,actor);
+                // One real NPC strike per soul, so defense and knockback are
+                // evaluated for every attack rather than once on a giant hit.
+                int generation=target.generation;
+                int direction=target.Center.X>=actor.Center.X?1:-1;
+                for(int hit=0;hit<wave&&target.active&&target.life>0&&target.generation==generation;hit++)
+                {
+                    int damage=m.Attack.Damage;
+                    bool crit=false;
+                    if(m.Attack.Source is { } source)
+                    {
+                        var tags=TagDamageChanges.None;
+                        actor.TagEffectStack.ModifyHit(source,target,ref tags);
+                        if(tags.AddProjectileTagDamage)
+                        {
+                            damage+=(int)((tags.AddedBaseDamage+source.bonusTagDamage)*ProjectileID.Sets.SummonTagDamageMultiplier[source.type]);
+                            damage+=tags.AddedFlatDamage;
+                            damage=(int)(damage*tags.TotalDamageMultiplier);
+                            crit=tags.Crit??false;
+                        }
+                        damage=Main.DamageVar(Math.Max(1,damage),actor.luck);
+                        damage+=target.checkArmorPenetration(actor.GetArmorPenetration(false)+source.armorPenetration,0f);
+                    }
+                    target.StrikeNPC(Math.Clamp(damage,1,5000),m.Attack.Knockback,direction,crit,false,0,actor);
+                }
                 army.LastDamage=Math.Clamp(before-target.life,0,before);
                 NetMessage.TrySendData(23,-1,-1,null,target.whoAmI);
             }
-            finally { _soulTarget=null; }
+            finally { _soulTarget=null; _soulNativeCount=0; }
         }
         CleanPictures(seen);
     }

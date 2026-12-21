@@ -32,5 +32,20 @@ internal static class SummonSources
         _=>type
     };
 
-    public static int Power(int original,int current)=>Math.Clamp(original>0?original:current,0,250);
+    // Each soul inherits the current effective attack; the racial bonus is
+    // layered on later. Counter stacks are only REAL native counters.
+    public static int StackDamage(int family,int damage,int counters,bool hardmode,float scale=1f)
+    {
+        int additional=Math.Max(0,counters-1);
+        float multiplier=family switch
+        {
+            ProjectileID.AbigailCounter=>1f+additional*(hardmode?1.3f:0.55f),
+            ProjectileID.StormTigerGem=>1f+additional*0.4f,
+            ProjectileID.StardustDragon1=>1f+Math.Clamp((scale-1f)*100f,0f,50f)*0.23f,
+            _=>1f
+        };
+        return (int)Math.Clamp(damage*multiplier,0f,5000f);
+    }
+    public static float Knockback(float value)=>float.IsFinite(value)?Math.Clamp(value,0f,30f):0f;
+    public static int Power(int original,int current)=>Math.Clamp(current>0?current:original,0,5000);
 }

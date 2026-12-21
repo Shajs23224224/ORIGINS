@@ -1155,7 +1155,14 @@ Test("Nigromante: centinelas, cuerpos ligados, daño alternativo y apariencias",
     Assert(SummonSources.Role(266,true,false,1,true)==SummonRole.None);
     Assert(SummonSources.Family(391)==390&&SummonSources.Family(394)==393&&SummonSources.Family(192)==191);
     Assert(SummonSources.Family(963)==970 && SummonSources.Family(835)==831 && SummonSources.Family(627)==625);
-    Assert(SummonSources.Power(0,10)==10 && SummonSources.Power(30,50)==30 && SummonSources.Power(1000,10)==250);
+    Assert(SummonSources.Power(0,10)==10 && SummonSources.Power(30,50)==50 && SummonSources.Power(1000,10)==10 && SummonSources.Power(400,400)==400);
+    Assert(SummonSources.StackDamage(970,6,1,false)==6);
+    Assert(SummonSources.StackDamage(970,7,1,false)==7);
+    Assert(SummonSources.StackDamage(970,6,3,false)==12);
+    Assert(SummonSources.StackDamage(970,7,3,false)==14);
+    Assert(SummonSources.StackDamage(970,6,3,true)==21);
+    Assert(SummonSources.StackDamage(970,7,3,true)==25);
+    Assert(SummonSources.Knockback(1.8f)==1.8f&&SummonSources.Knockback(float.NaN)==0);
     Assert(SoulAppearance.Specific(963)==297 && SoulAppearance.Specific(308)==359 && SoulAppearance.Specific(1119)>0);
 });
 Test("Selección: caducidad exacta, revocación de permiso y aislamiento", () =>

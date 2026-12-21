@@ -676,9 +676,15 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
                (necro=HealthFor(view.Value.Session,_lifeEpoch.GetValueOrDefault(view.Value.Session,-1)))!=null)
             {
                 long now=Environment.TickCount64;
-                var m=Minions(player.Index,npc);
-                summon=m.Power>0 && (ReferenceEquals(npc,_soulTarget)||m.Contact);
-                if(summon) lunarDamage=Necromancer.Damage(lunarDamage,Math.Max(m.Count,ArmyLimit(saved.State,necro,now)),necro.Army.Bonus(now));
+                int count;
+                if(ReferenceEquals(npc,_soulTarget)) { summon=true; count=_soulNativeCount; }
+                else
+                {
+                    var m=Minions(player.Index,view.Value.Session,npc);
+                    summon=m.Contact&&m.Count>0;
+                    count=m.Count;
+                }
+                if(summon) lunarDamage=Necromancer.Damage(lunarDamage,Math.Max(count,ArmyLimit(saved.State,necro,now)),necro.Army.Bonus(now));
             }
         }
         try { args.HookReturnValue=args.OriginalMethod(lunarDamage,args.knockBack,args.hitDirection,args.crit,args.fromNet,extra,args.entity); }
@@ -1897,7 +1903,7 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.30-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.31-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
