@@ -1,4 +1,5 @@
 using Terraria;
+using OTAPI;
 using Terraria.ID;
 using Terraria.DataStructures;
 using TerrariaApi.Server;
@@ -17,6 +18,12 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
     private readonly ConcurrentQueue<(string First,string Last,string Mode)> _requests=new();
     private Command? _command;
     private int _damageNpc=-1;
+    private int _fixtureGeneration;
+    private readonly HashSet<uint> _fixtureKeys=[];
+    private void FreezeFixture(Projectile q,HookEvents.Terraria.Projectile.UpdateEventArgs e)
+    {
+        if(q.active&&_fixtureKeys.Contains(q.key.bits)) e.ContinueExecution=false;
+    }
     private int _damageGeneration=-1;
     private Microsoft.Xna.Framework.Vector2? _dryPosition;
     public override void Initialize()
@@ -24,6 +31,7 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
         _command=new Command(Handle,"originslab");
         Commands.ChatCommands.Add(_command);
         ServerApi.Hooks.GameUpdate.Register(this,Update);
+        HookEvents.Terraria.Projectile.Update+=FreezeFixture;
     }
     // Inspect the exact deployed server's native method bodies. This does not
     // copy the game code. It verifies the flag constant at the send call.
@@ -97,6 +105,77 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 Console.WriteLine($"CALENDAR {request.Mode}");
                 return;
             }
+            if(request.Mode=="summon-catalog")
+            {
+                var assembly=AppDomain.CurrentDomain.GetAssemblies().Single(a=>a.GetName().Name=="Origins");
+                var support=assembly.GetType("Origins.Core.SummonSources")!;
+                var appearance=assembly.GetType("Origins.Core.SoulAppearance")!;
+                var role=support.GetMethod("Role")!;
+                var family=support.GetMethod("Family")!;
+                var specific=appearance.GetMethod("Specific")!;
+                var rows=new List<string>();
+                var failures=new List<string>();
+                var valid=new HashSet<int>();
+                for(int projId=1;projId<ProjectileID.Count;projId++)
+                {
+                    var native=new Projectile(); native.SetDefaults(projId);
+                    if((!native.minion&&!native.sentry)||projId==ProjectileID.StardustGuardian) continue;
+                    var kind=role.Invoke(null,[projId,native.minion,native.sentry,native.minionSlots,native.hostile])!.ToString();
+                    int visual=(int)specific.Invoke(null,[projId])!;
+                    if(kind=="None"||visual<=0) { failures.Add("source:"+projId); continue; }
+                    var picture=new Projectile(); picture.SetDefaults(visual);
+                    if(picture.minion||picture.sentry||picture.hostile||!picture.friendly||Main.projHostile[visual])
+                    { failures.Add("visual:"+projId+":"+visual); continue; }
+                    valid.Add(projId);
+                    rows.Add($"{projId}:{family.Invoke(null,[projId])}:{visual}");
+                }
+                int items=0;
+                var unmapped=new List<string>();
+                for(int itemId=1;itemId<ItemID.Count;itemId++)
+                {
+                    var item=new Item(); item.SetDefaults(itemId);
+                    if((!item.summon&&!item.sentry&&!item.DD2Summon)||item.damage<=0||
+                       item.shoot<=0||item.shoot>=ProjectileID.Count||ProjectileID.Sets.IsAWhip[item.shoot]) continue;
+                    if(valid.Contains(item.shoot)) items++;
+                    else unmapped.Add($"{itemId}:{item.shoot}");
+                }
+                Console.WriteLine($"SUMMON_CATALOG {items} {rows.Count} ERRORS {failures.Count} UNSUPPORTED {unmapped.Count} TYPES {string.Join(',',rows)}");
+                if(failures.Count>0||unmapped.Count>0)
+                    Console.WriteLine($"SUMMON_DETAILS {string.Join(',',failures)} | {string.Join(',',unmapped)}");
+                return;
+            }
+            if(request.Mode.StartsWith("summon-morph-"))
+            {
+                int fixtureType=int.Parse(request.Mode.Split('-')[^1]);
+                var q=Main.projectile.Last(q=>q.active&&q.owner==last.Index&&q.key.bits!=0&&
+                    _fixtureKeys.Contains(q.key.bits)&&q.type==ProjectileID.VenomSpider);
+                q.SetDefaults(fixtureType);
+                q.owner=last.Index;
+                q.Center=last.TPlayer.Center;
+                q.originalDamage=q.damage=10;
+                Console.WriteLine($"SUMMON_MORPH {fixtureType}");
+                return;
+            }
+            if(request.Mode.StartsWith("summon-fixture-")||request.Mode.StartsWith("summon-add-")||request.Mode.StartsWith("summon-zero-"))
+            {
+                if(!request.Mode.StartsWith("summon-add-"))
+                {
+                    foreach(var old in Main.projectile.Where(q=>q.active&&q.owner==last.Index&&(q.minion||q.sentry)))
+                        old.active=false;
+                    _fixtureKeys.Clear();
+                }
+                int fixtureType=int.Parse(request.Mode.Split('-')[^1]);
+                int generation=++_fixtureGeneration;
+                var q=Projectile.NewProjectileSetup(new ProjectileKey(last.Index,11+generation%100,generation));
+                q.SetDefaults(fixtureType);
+                q.owner=last.Index;
+                q.Center=last.TPlayer.Center;
+                q.originalDamage=q.damage=request.Mode.StartsWith("summon-zero-")?0:10;
+                _fixtureKeys.Add(q.key.bits);
+                q.FinalizeProjectile();
+                Console.WriteLine($"SUMMON_FIXTURE {fixtureType}");
+                return;
+            }
             if(request.Mode=="soul-check")
             {
                 var pictures=Main.projectile.Where(q=>q.active&&q.owner==255&&q.key.Spawner==255&&
@@ -106,7 +185,8 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
             }
             if(request.Mode=="minion-clear")
             {
-                foreach(var q in Main.projectile.Where(q=>q.active&&q.owner==last.Index&&q.minion)) q.active=false;
+                foreach(var q in Main.projectile.Where(q=>q.active&&q.owner==last.Index&&(q.minion||q.sentry))) q.active=false;
+                _fixtureKeys.Clear();
                 Console.WriteLine("MINION_CLEAR");
                 return;
             }
@@ -294,6 +374,7 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
         {
             if(_command!=null) Commands.ChatCommands.Remove(_command);
             ServerApi.Hooks.GameUpdate.Deregister(this,Update);
+            HookEvents.Terraria.Projectile.Update-=FreezeFixture;
         }
         base.Dispose(disposing);
     }

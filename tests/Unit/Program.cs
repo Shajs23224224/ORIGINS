@@ -1145,6 +1145,19 @@ Test("Nigromante: apariencias nativas por especie y presupuesto visual", () =>
     var orbits=Enumerable.Range(0,375).Select(i=>SoulAppearance.Orbit(i,375,56)).ToArray();
     Assert(orbits.Distinct().Count()==375&&orbits.Max(o=>o.Radius)<=420&&orbits.Min(o=>o.Radius)==56);
 });
+Test("Nigromante: centinelas, cuerpos ligados, daño alternativo y apariencias", () =>
+{
+    Assert(SummonSources.Role(308,false,true,0,false)==SummonRole.Primary);
+    Assert(SummonSources.Role(963,true,false,0,false)==SummonRole.Companion);
+    Assert(SummonSources.Role(970,true,false,1,false)==SummonRole.Primary);
+    Assert(SummonSources.Role(623,true,false,0,false)==SummonRole.None);
+    Assert(SummonSources.Role(376,false,false,0,false)==SummonRole.None);
+    Assert(SummonSources.Role(266,true,false,1,true)==SummonRole.None);
+    Assert(SummonSources.Family(391)==390&&SummonSources.Family(394)==393&&SummonSources.Family(192)==191);
+    Assert(SummonSources.Family(963)==970 && SummonSources.Family(835)==831 && SummonSources.Family(627)==625);
+    Assert(SummonSources.Power(0,10)==10 && SummonSources.Power(30,50)==30 && SummonSources.Power(1000,10)==250);
+    Assert(SoulAppearance.Specific(963)==297 && SoulAppearance.Specific(308)==359 && SoulAppearance.Specific(1119)>0);
+});
 Test("Selección: caducidad exacta, revocación de permiso y aislamiento", () =>
 {
     using var store=new ProfileStore(Db()); var p=Join(store,Player());

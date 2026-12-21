@@ -6,7 +6,13 @@ internal static class SoulAppearance
 {
     // Only ordinary friendly projectiles. Vanilla clients determine the sprite
     // from the type, and do not accept a custom texture or minionSlots value.
-    public static int ForMinion(int type)=>type switch
+    public static int ForMinion(int type)
+    {
+        int specific=Specific(type);
+        return specific>0?specific:ProjectileID.BookOfSkullsSkull;
+    }
+
+    public static int Specific(int type)=>type switch
     {
         ProjectileID.BabySlime=>ProjectileID.Bubble,
         ProjectileID.FlyingImp or ProjectileID.PalworldMinionFoxsparks or ProjectileID.PalworldMinionTrustyFoxsparks=>ProjectileID.ImpFireball,
@@ -20,7 +26,26 @@ internal static class SoulAppearance
         ProjectileID.Spazmamini or ProjectileID.Retanimini or ProjectileID.UFOMinion or ProjectileID.DeadlySphere=>ProjectileID.MiniRetinaLaser,
         ProjectileID.Tempest=>ProjectileID.FlaironBubble,
         ProjectileID.BabyBird=>ProjectileID.CrystalShard,
-        _=>ProjectileID.BookOfSkullsSkull
+        ProjectileID.Raven=>ProjectileID.ShadowFlameKnife,
+        ProjectileID.BatOfLight=>ProjectileID.RubyBolt,
+        ProjectileID.VampireFrog=>ProjectileID.EmeraldBolt,
+        ProjectileID.StormTigerGem or ProjectileID.StormTigerTier1 or ProjectileID.StormTigerTier2 or ProjectileID.StormTigerTier3=>ProjectileID.TopazBolt,
+        ProjectileID.Smolstar=>ProjectileID.Starfury,
+        ProjectileID.AbigailCounter or ProjectileID.AbigailMinion=>ProjectileID.LostSoulFriendly,
+        ProjectileID.DeadCellsMushroomBoiMinion=>ProjectileID.CrystalStorm,
+        ProjectileID.PalworldMinionCattiva or ProjectileID.PalworldMinionTrustyCattiva=>ProjectileID.MagicDagger,
+        ProjectileID.ClayPotMinion or ProjectileID.ForbiddenMinion=>ProjectileID.AmberBolt,
+        ProjectileID.FrostHydra=>ProjectileID.FrostBoltStaff,
+        ProjectileID.SpiderHiver=>ProjectileID.PoisonDartBlowgun,
+        ProjectileID.MoonlordTurret=>ProjectileID.PulseBolt,
+        ProjectileID.RainbowCrystal=>ProjectileID.CrystalShard,
+        ProjectileID.DD2FlameBurstTowerT1 or ProjectileID.DD2FlameBurstTowerT2 or ProjectileID.DD2FlameBurstTowerT3=>ProjectileID.ImpFireball,
+        ProjectileID.DD2BallistraTowerT1 or ProjectileID.DD2BallistraTowerT2 or ProjectileID.DD2BallistraTowerT3=>ProjectileID.PygmySpear,
+        ProjectileID.DD2LightningAuraT1 or ProjectileID.DD2LightningAuraT2 or ProjectileID.DD2LightningAuraT3=>ProjectileID.SapphireBolt,
+        ProjectileID.DD2ExplosiveTrapT1 or ProjectileID.DD2ExplosiveTrapT2 or ProjectileID.DD2ExplosiveTrapT3=>ProjectileID.TopazBolt,
+        ProjectileID.HoundiusShootius=>ProjectileID.BookOfSkullsSkull,
+        ProjectileID.DeadCellsBarnacle=>ProjectileID.EmeraldBolt,
+        _=>0
     };
 
     // Two complete armies can coexist when the world projectile pool permits.

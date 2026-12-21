@@ -24,23 +24,45 @@ public sealed partial class OriginsPlugin
         }
     }
 
+    private static SummonRole SourceRole(Projectile q)=>
+        q.type>=ProjectileID.Count?SummonRole.None:SummonSources.Role(q.type,q.minion,q.sentry,q.minionSlots,q.hostile);
+
     private static (int Count,int Power,bool Contact) Minions(int slot,NPC? target=null)
     {
-        int count=0,total=0;
         bool contact=false;
+        var families=new Dictionary<int,(int Count,int Power,bool Companion,int BodyPower)>();
         for(int i=0;i<Main.maxProjectiles;i++)
         {
             var q=Main.projectile[i];
-            if(!q.active||q.owner!=slot||q.hostile||q.sentry) continue;
-            if(q.minion&&q.minionSlots>0)
+            if(!q.active||q.owner!=slot||q.hostile||q.type<=0||q.type>=ProjectileID.Count) continue;
+            var role=SourceRole(q);
+            if(role!=SummonRole.None)
             {
-                count++;
-                total+=Math.Clamp(q.originalDamage,0,250);
+                int family=SummonSources.Family(q.type);
+                int power=SummonSources.Power(q.originalDamage,q.damage);
+                var f=families.GetValueOrDefault(family);
+                if(role==SummonRole.Primary) { f.Count++; f.Power+=power; }
+                else { f.Companion=true; f.BodyPower=Math.Max(f.BodyPower,power); }
+                families[family]=f;
             }
-            // Packet 28 has no projectile ID. Spatial evidence is approximate.
-            if(target!=null && (q.minion||ProjectileID.Sets.MinionShot[q.type]) &&
+            // Packet 28 does not identify the projectile. Spatial evidence is approximate.
+            if(target!=null&&(role!=SummonRole.None||ProjectileID.Sets.MinionShot[q.type]||ProjectileID.Sets.SentryShot[q.type])&&
                Math.Abs(q.Center.X-target.Center.X)<(q.width+target.width)/2+40 &&
                Math.Abs(q.Center.Y-target.Center.Y)<(q.height+target.height)/2+40) contact=true;
+        }
+        int count=0,total=0;
+        foreach(var family in families.Values)
+        {
+            if(family.Count>0)
+            {
+                count+=family.Count;
+                total+=family.Power>0?family.Power:family.BodyPower*family.Count;
+            }
+            else if(family.Companion)
+            {
+                count++;
+                total+=family.BodyPower;
+            }
         }
         return (count,count==0?0:total/count,contact);
     }
@@ -54,7 +76,7 @@ public sealed partial class OriginsPlugin
         var m=Minions(p.Index);
         string reason=_core?.Config?.Mode!="active"?"requiere modo active":
             !Main.ServerSideCharacter?"requiere SSC":!p.HasPermission("origins.skill")?"falta origins.skill":
-            !CanDamage(p)?"en pausa":m.Power==0?"invoca un esbirro con un báculo":"activo";
+            !CanDamage(p)?"en pausa":m.Count==0?"invoca un esbirro o centinela con un báculo":"activo";
         int souls=reason=="activo"?Math.Max(0,limit-m.Count):0;
         p.SendInfoMessage($"{Necromancer.Rank(s.Level).Name} | Cupo {limit} | Nativos {m.Count} | Almas {souls} | {reason}");
         if(_tokens.TryGetValue(p.Index,out var token)) ShowAppearance(p,token);
@@ -84,7 +106,7 @@ public sealed partial class OriginsPlugin
                 }
             }
             var m=Minions(p.Index);
-            if(m.Power<=0) { DrawSouls(p,pair.Value,life.Epoch,0,null,now); continue; }
+            if(m.Count<=0) { DrawSouls(p,pair.Value,life.Epoch,0,null,now); continue; }
             int extra=Math.Max(0,ArmyLimit(state,life,now)-m.Count);
             int wave=Necromancer.Wave(extra,army.Phase);
             army.Phase=(army.Phase+1)%4;
@@ -100,7 +122,7 @@ public sealed partial class OriginsPlugin
                 target=n; best=distance;
             }
             DrawSouls(p,pair.Value,life.Epoch,extra,target,now);
-            if(target==null||wave==0) continue;
+            if(target==null||wave==0||m.Power<=0) continue;
             int before=target.life;
             _soulTarget=target;
             try

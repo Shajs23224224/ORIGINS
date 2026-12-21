@@ -22,6 +22,7 @@ public sealed partial class OriginsPlugin
         public readonly List<SoulPicture> Pictures=[];
     }
     private readonly ConcurrentDictionary<int,MinionBirth> _minionBirths=new();
+    private readonly ConcurrentDictionary<(Session Token,int Family),long> _primarySummons=new();
     private readonly Dictionary<Session,SoulGroup> _soulGroups=[];
     private readonly ConcurrentDictionary<Session,(int Count,int Source,int Visual)> _soulStatus=new();
     private readonly ConcurrentDictionary<int,SoulPicture> _soulPictures=new();
@@ -29,10 +30,14 @@ public sealed partial class OriginsPlugin
 
     private void ObserveMinion(Projectile q,HookEvents.Terraria.Projectile.FinalizeProjectileEventArgs e)
     {
-        if(!e.ContinueExecution||!q.active||!q.minion||q.sentry||q.hostile||
-           q.minionSlots<=0||q.owner<0||q.owner>=Main.maxPlayers||q.key.Spawner!=q.owner||
+        var role=SourceRole(q);
+        if(!e.ContinueExecution||!q.active||role==SummonRole.None||
+           q.owner<0||q.owner>=Main.maxPlayers||q.key.Spawner!=q.owner||
            !_tokens.TryGetValue(q.owner,out var token)) return;
-        _minionBirths[q.whoAmI]=new(q.key.bits,q.owner,q.type,token,Interlocked.Increment(ref _minionOrder));
+        long order=Interlocked.Increment(ref _minionOrder);
+        _minionBirths[q.whoAmI]=new(q.key.bits,q.owner,q.type,token,order);
+        if(role==SummonRole.Primary)
+            _primarySummons.AddOrUpdate((token,SummonSources.Family(q.type)),order,(_,old)=>Math.Max(old,order));
     }
 
     private void FreezePicture(Projectile q,HookEvents.Terraria.Projectile.UpdateEventArgs e)
@@ -48,14 +53,30 @@ public sealed partial class OriginsPlugin
     {
         int type=-1;
         long newest=long.MinValue;
+        var primaryFamilies=new HashSet<int>();
+        var companions=new List<(int Family,long Order)>();
         for(int i=0;i<Main.maxProjectiles;i++)
         {
             var q=Main.projectile[i];
-            if(!q.active||q.owner!=slot||q.hostile||q.sentry||!q.minion||q.minionSlots<=0||q.originalDamage<=0) continue;
+            if(!q.active||q.owner!=slot) continue;
+            var role=SourceRole(q);
+            if(role==SummonRole.None) continue;
+            int family=SummonSources.Family(q.type);
             long order=0;
-            if(_minionBirths.TryGetValue(i,out var birth)&&birth.Key==q.key.bits&&birth.Owner==slot&&birth.Type==q.type&&birth.Token==token)
+            if(_minionBirths.TryGetValue(i,out var birth)&&birth.Key==q.key.bits&&birth.Owner==slot&&
+               SummonSources.Family(birth.Type)==family&&birth.Token==token)
                 order=birth.Order;
-            if(order>=newest) { newest=order; type=q.type; }
+            if(role==SummonRole.Companion) { companions.Add((family,order)); continue; }
+            primaryFamilies.Add(family);
+            if(order>=newest) { newest=order; type=family; }
+        }
+        // A tiger changing tiers or an Abigail body materializing should not
+        // supersede a newer staff cast while the original counter is present.
+        foreach(var companion in companions)
+        {
+            if(primaryFamilies.Contains(companion.Family)) continue;
+            long order=_primarySummons.GetValueOrDefault((token,companion.Family),companion.Order);
+            if(order>=newest) { newest=order; type=companion.Family; }
         }
         return type;
     }
@@ -120,11 +141,12 @@ public sealed partial class OriginsPlugin
         int visual=SoulAppearance.ForMinion(source);
         if(!_soulGroups.TryGetValue(token,out var group))
             _soulGroups[token]=group=new SoulGroup { Epoch=epoch };
-        if(group.Epoch!=epoch||group.Source!=source||group.Visual!=visual)
+        if(group.Epoch!=epoch||group.Visual!=visual)
         {
             ClearGroup(group);
-            group.Source=source; group.Visual=visual; group.Epoch=epoch;
+            group.Visual=visual; group.Epoch=epoch;
         }
+        group.Source=source;
         // Keep a reserve for vanilla attacks and reclaim visual slots if the
         // rest of the world has filled the pool since our last update.
         for(int i=group.Pictures.Count-1;i>=0;i--)

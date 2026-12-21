@@ -947,6 +947,8 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
 
     private void ClearHealth(Session token)
     {
+        foreach(var key in _primarySummons.Keys)
+            if(key.Token==token) _primarySummons.TryRemove(key,out _);
         _luckySent.TryRemove(token,out _);
         if(_health.TryRemove(token,out var old))
         {
@@ -1895,7 +1897,7 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.29-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.30-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
@@ -1965,6 +1967,7 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
                 var core = _core;
                 CleanPictures();
                 _minionBirths.Clear();
+                _primarySummons.Clear();
                 _core = null;
                 _subscriptions?.Dispose();
                 _subscriptions = null;
