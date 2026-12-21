@@ -57,18 +57,21 @@ public sealed partial class OriginsPlugin
             !CanDamage(p)?"en pausa":m.Power==0?"invoca un esbirro con un báculo":"activo";
         int souls=reason=="activo"?Math.Max(0,limit-m.Count):0;
         p.SendInfoMessage($"{Necromancer.Rank(s.Level).Name} | Cupo {limit} | Nativos {m.Count} | Almas {souls} | {reason}");
+        if(_tokens.TryGetValue(p.Index,out var token)) ShowAppearance(p,token);
         p.SendInfoMessage($"Ejército +{2*Math.Min(375,m.Count+souls)}% | Cosecha +{life.Army.Bonus(now)}% | Vínculo 3% | Último daño de almas {life.Army.LastDamage}");
     }
 
     private void Armies(Runtime core,long now)
     {
-        if(core.Config?.Mode!="active"||StrikeExtra==null||!Main.ServerSideCharacter) return;
+        if(core.Config?.Mode!="active"||StrikeExtra==null||!Main.ServerSideCharacter) { CleanPictures(); return; }
+        var seen=new HashSet<Session>();
         foreach(var pair in _tokens)
         {
             if(Host.Players[pair.Key] is not { } p ||
                core.Profiles?.Inspect(pair.Key,Identity(p)) is not { Error:false,Saved:{ State:{ Race:"nigromante" } state } } v ||
                v.Session!=pair.Value || !CanDamage(p) || (DateTime.UtcNow-p.LastThreat).TotalSeconds<5 ||
                HealthFor(pair.Value,_lifeEpoch.GetValueOrDefault(pair.Value,-1)) is not { } life) continue;
+            seen.Add(pair.Value);
             var army=life.Army;
             var actor=p.TPlayer;
             if(now>=army.Refresh)
@@ -81,11 +84,11 @@ public sealed partial class OriginsPlugin
                 }
             }
             var m=Minions(p.Index);
-            if(m.Power<=0) continue;
+            if(m.Power<=0) { DrawSouls(p,pair.Value,life.Epoch,0,null,now); continue; }
             int extra=Math.Max(0,ArmyLimit(state,life,now)-m.Count);
             int wave=Necromancer.Wave(extra,army.Phase);
             army.Phase=(army.Phase+1)%4;
-            if(wave==0) continue;
+
             NPC? target=null;
             float best=800*800;
             for(int i=0;i<Main.maxNPCs;i++)
@@ -96,7 +99,8 @@ public sealed partial class OriginsPlugin
                 if(distance>=best || !Collision.CanHitLine(actor.position,actor.width,actor.height,n.position,n.width,n.height)) continue;
                 target=n; best=distance;
             }
-            if(target==null) continue;
+            DrawSouls(p,pair.Value,life.Epoch,extra,target,now);
+            if(target==null||wave==0) continue;
             int before=target.life;
             _soulTarget=target;
             try
@@ -108,5 +112,6 @@ public sealed partial class OriginsPlugin
             }
             finally { _soulTarget=null; }
         }
+        CleanPictures(seen);
     }
 }

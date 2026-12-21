@@ -97,6 +97,30 @@ public sealed class CombatLab(Main game) : TerrariaPlugin(game)
                 Console.WriteLine($"CALENDAR {request.Mode}");
                 return;
             }
+            if(request.Mode=="soul-check")
+            {
+                var pictures=Main.projectile.Where(q=>q.active&&q.owner==255&&q.key.Spawner==255&&
+                    (q.type==ProjectileID.Bubble||q.type==ProjectileID.ImpFireball)&&!q.minion).ToArray();
+                Console.WriteLine($"SOUL_CHECK {pictures.Length} {pictures.Count(q=>q.damage==0&&q.originalDamage==0&&!q.friendly&&!q.hostile&&!q.tileCollide)}");
+                return;
+            }
+            if(request.Mode=="minion-clear")
+            {
+                foreach(var q in Main.projectile.Where(q=>q.active&&q.owner==last.Index&&q.minion)) q.active=false;
+                Console.WriteLine("MINION_CLEAR");
+                return;
+            }
+            if(request.Mode=="minion-imp")
+            {
+                var q=Projectile.NewProjectileSetup(new ProjectileKey(last.Index,9,1));
+                q.SetDefaults(ProjectileID.FlyingImp);
+                q.owner=last.Index;
+                q.Center=last.TPlayer.Center;
+                q.originalDamage=q.damage=10;
+                q.FinalizeProjectile();
+                Console.WriteLine("MINION_IMP "+q.whoAmI);
+                return;
+            }
             if(request.Mode=="minion")
             {
                 var actor=last.TPlayer;

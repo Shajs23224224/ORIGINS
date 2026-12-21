@@ -1125,6 +1125,17 @@ Test("Nigromante: capacidad, Legión, Cosecha y reparto sin duplicados", () =>
     Assert(Necromancer.Damage(100,375,0)==850 && Necromancer.Damage(100,20,25)==160);
     Assert(Necromancer.Damage(5000,375,0)==10000);
 });
+Test("Nigromante: apariencias nativas por especie y presupuesto visual", () =>
+{
+    Assert(SoulAppearance.ForMinion(266)==410);
+    Assert(SoulAppearance.ForMinion(375)==376);
+    Assert(SoulAppearance.ForMinion(946)==93);
+    Assert(SoulAppearance.ForMinion(-1)==837);
+    Assert(SoulAppearance.Count(374,80)==20);
+    Assert(SoulAppearance.Count(19,80)==19);
+    Assert(SoulAppearance.Count(20,3)==3);
+    Assert(SoulAppearance.Count(0,80)==0);
+});
 Test("Selección: caducidad exacta, revocación de permiso y aislamiento", () =>
 {
     using var store=new ProfileStore(Db()); var p=Join(store,Player());

@@ -282,6 +282,10 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
                            () => ServerApi.Hooks.ServerLeave.Deregister(this, Leave));
                 hooks.Bind(() => On.Terraria.Player.RollLuck += RacialRollLuck,
                            () => On.Terraria.Player.RollLuck -= RacialRollLuck);
+                hooks.Bind(() => HookEvents.Terraria.Projectile.FinalizeProjectile += ObserveMinion,
+                           () => HookEvents.Terraria.Projectile.FinalizeProjectile -= ObserveMinion);
+                hooks.Bind(() => HookEvents.Terraria.Projectile.Update += FreezePicture,
+                           () => HookEvents.Terraria.Projectile.Update -= FreezePicture);
                 hooks.Bind(() => HookEvents.Terraria.NPC.StrikeNPC += EngineStrike,
                            () => HookEvents.Terraria.NPC.StrikeNPC -= EngineStrike);
                 hooks.Bind(() => ServerApi.Hooks.NpcKilled.Register(this, Killed),
@@ -1891,7 +1895,7 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
         var config = core.Config;
         if (action == "estado")
         {
-            p.SendInfoMessage($"ORIGINS 0.12.27-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
+            p.SendInfoMessage($"ORIGINS 0.12.28-dev | {config?.Mode ?? "suspendido"} | fase 12 dev | /origins perfil");
             return;
         }
         if (action == "perfil")
@@ -1959,6 +1963,8 @@ public sealed partial class OriginsPlugin : TerrariaPlugin
             lock (_life)
             {
                 var core = _core;
+                CleanPictures();
+                _minionBirths.Clear();
                 _core = null;
                 _subscriptions?.Dispose();
                 _subscriptions = null;
