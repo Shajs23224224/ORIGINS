@@ -1,0 +1,38 @@
+SHA-256 dc43995545a7ca11fbc6de6189f90d8b76482aeaf1f16c39403be61197a26a1e
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  CombatLab -> /workspace/scratch/b8f4c1b41db4/ORIGINS/tests/CombatLab/bin/Release/net9.0/Origins.CombatLab.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.44
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | sin daño instantáneo a 480 píxeles
+OK | aguijones enviados al cliente
+OK | impacto tras el vuelo
+OK | tipo 375 impactos 17 estados {24}
+OK | tipo 373 impactos 18 estados {20}
+OK | tipo 390 impactos 42 estados {70}
+OK | tipo 308 impactos 21 estados {324}
+OK | tipo 377 impactos 25 estados {70}
+OK | tipo 1025 impactos 23 estados {20}
+OK | tipo 1094 impactos 17 estados {24}
+OK | tipo 1113 impactos 13 estados {323}
+OK | tipo 266 impactos 28 estados set()
+OK | ruta open tipo 373 distancia 880 impactos 46
+OK | ruta detour tipo 373 distancia 320 impactos 39
+OK | ruta detour tipo 266 distancia 250 impactos 51
+OK | tipo 373, distancia 250, pared True: 0 impactos
+OK | tipo 266, distancia 250, pared True: 0 impactos
+OK | tipo 266, distancia 600, pared False: 0 impactos
+OK | tipo 946, distancia 250, pared True: 38 impactos
+OK | tipo 266, distancia 0, pared False: 34 impactos
+OK | curación por impacto agrupada sin exceso
+OK | curación por impacto agrupada sin exceso
+OK | curación por impacto agrupada sin exceso
+OK | tres nativos, 17 almas: recuperación acumulada hasta 80 HP
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+RESULTADO | Integración aprobada

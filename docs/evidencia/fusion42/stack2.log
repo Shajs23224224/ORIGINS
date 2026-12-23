@@ -1,0 +1,28 @@
+SHA-256 debf13405b04535b0053d5f29e49a3c3d6ef72b7da081cb24598d752305948e0
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  CombatLab -> /workspace/scratch/5cea30deddb9/tests/CombatLab/bin/Release/net9.0/Origins.CombatLab.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.04
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | hacker nivel 10 | 3 x 8 | ID 3224 prefijo 0 defensa 0 resistencia 408
+OK | hacker nivel 10 | 3 x 8 | ID 3224 prefijo 65 defensa 96 resistencia 408
+OK | hacker nivel 10 | 3 x 8 | ID 3223 prefijo 0 defensa 0 resistencia 0
+OK | hacker nivel 10 | 3 x 8 | ID 3223 prefijo 65 defensa 96 resistencia 0
+OK | hacker nivel 10 | 3 x 8 | ID 938 prefijo 0 defensa 144 resistencia 0
+OK | hacker nivel 10 | 3 x 8 | ID 938 prefijo 65 defensa 240 resistencia 0
+OK | hacker ranura virtual 8, sin duplicación y reactivación
+OK | alien nivel 100 | 3 x 8 | ID 3224 prefijo 0 defensa 0 resistencia 408
+OK | alien nivel 100 | 3 x 8 | ID 3224 prefijo 65 defensa 96 resistencia 408
+OK | alien nivel 100 | 3 x 8 | ID 3223 prefijo 0 defensa 0 resistencia 0
+OK | alien nivel 100 | 3 x 8 | ID 3223 prefijo 65 defensa 96 resistencia 0
+OK | alien nivel 100 | 3 x 8 | ID 938 prefijo 0 defensa 144 resistencia 0
+OK | alien nivel 100 | 3 x 8 | ID 938 prefijo 65 defensa 240 resistencia 0
+OK | alien ranura virtual 8, sin duplicación y reactivación
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+RESULTADO | Integración aprobada

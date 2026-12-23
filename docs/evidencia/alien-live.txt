@@ -1,0 +1,27 @@
+SHA-256 8743b34a7b5281650ea99ae877023fda400aa35ecd3cc4e049a2e752b63b5525
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  CombatLab -> /workspace/scratch/0c5425f7f155/origins-review/unpacked/tests/CombatLab/bin/Release/net9.0/Origins.CombatLab.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.52
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | Alien seleccionable, vida inicial 110/110 en SSC
+OK | nivel 10, vida efectiva 200 con 100 HP nativos
+OK | plasma: vuelo, daño efectivo y choque con NPC
+OK | proyectil NebulaBolt visible en protocolo cliente
+OK | KillMe: 120 daño consumen 120 de 200; quedan 80 HP y no hay muerte permanente
+OK | La interfaz informa salud menor después del rescate
+OK | Sin vida efectiva suficiente, se permite la muerte nativa
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+OK | arranque 2 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | Primordial: 16 buffs críticos enviados; Nebulosa III (175), regeneración, miel, fogata, corazón, resistencia
+OK | Primordial y vida biológica consultables
+OK | cierre 2 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 2
+OK | integridad de SQLite sin migración
+RESULTADO | Integración aprobada

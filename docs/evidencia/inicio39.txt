@@ -1,0 +1,40 @@
+SHA-256 3d9dd336e34d6aa127004187dbaf6c60c7a792ad3f9dc266adae64e525def864
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+Server executed: /originslab AlienInicio AlienInicio heartlab-report.
+: HEARTLAB_REPORT HP 110 BASE 110 MOD 110 SSC 110 PER 20 COUNT 5
+
+OK | HP nativo y SSC 110
+Server executed: /originslab AlienInicio AlienInicio heartlab-report.
+: HEARTLAB_REPORT HP 200 BASE 200 MOD 200 SSC 200 PER 20 COUNT 10
+
+OK | HP nativo y SSC 200
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+OK | arranque 2 con TShock 6.2.1 y Terraria 1.4.5.8
+Server executed: /originslab AlienInicio AlienInicio heartlab-report.
+: HEARTLAB_REPORT HP 224 BASE 224 MOD 224 SSC 224 PER 20 COUNT 11
+
+OK | HP nativo y SSC 224
+OK | paquete 16 a nivel 10 con 10 en cada atributo
+Server executed: /originslab AlienInicio AlienInicio heartlab-report.
+: HEARTLAB_REPORT HP 100 BASE 100 MOD 100 SSC 100 PER 20 COUNT 5
+
+OK | HP nativo y SSC 100
+Server executed: /originslab AlienInicio AlienInicio heartlab-report.
+: HEARTLAB_REPORT HP 120 BASE 120 MOD 120 SSC 120 PER 20 COUNT 6
+
+OK | HP nativo y SSC 120
+Server executed: /originslab AlienInicio AlienInicio heartlab-report.
+: HEARTLAB_REPORT HP 268 BASE 268 MOD 268 SSC 268 PER 20 COUNT 13
+
+OK | HP nativo y SSC 268
+OK | cierre 2 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 2
+OK | arranque 3 con TShock 6.2.1 y Terraria 1.4.5.8
+Server executed: /originslab AlienInicio AlienInicio heartlab-report.
+: HEARTLAB_REPORT HP 268 BASE 268 MOD 268 SSC 268 PER 20 COUNT 13
+
+OK | HP nativo y SSC 268
+OK | cierre 3 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 3
+RESULTADO | Integración aprobada

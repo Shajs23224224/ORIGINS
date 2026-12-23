@@ -1,0 +1,18 @@
+SHA-256 8d8690e4564a888de9e182d2a44b918d208efc971e88013da50a1b241dbe4c1d
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | Alien seleccionable, vida inicial 110/110 en SSC
+OK | nivel 10, vida efectiva 200 con 100 HP nativos
+OK | plasma: vuelo, daño efectivo y choque con NPC
+OK | proyectil NebulaBolt visible en protocolo cliente
+OK | KillMe: 120 daño consumen 120 de 200; quedan 86 HP y no hay muerte permanente
+OK | La interfaz informa salud menor después del rescate
+OK | Sin vida efectiva suficiente, se permite la muerte nativa
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+OK | arranque 2 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | Primordial: 16 buffs críticos enviados; Nebulosa III (175), regeneración, miel, fogata, corazón, resistencia
+OK | Primordial y vida biológica consultables
+OK | cierre 2 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 2
+OK | integridad de SQLite sin migración
+RESULTADO | Integración aprobada

@@ -1,0 +1,21 @@
+SHA-256 8d8690e4564a888de9e182d2a44b918d208efc971e88013da50a1b241dbe4c1d
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | la vanidad de no Alien no se altera
+ACTIVE 1838,1839,1840 LOADOUTS 1838,1839,1840;1838,1839,1840;1838,1839,1840 OLD 3 COPIES 0 SLOTS 69,70,71 LOAD 0
+OK | traje completo en los cuatro conjuntos nativos y conserva tres prendas originales
+OK | paquetes fraudulentos de retirada y copia a inventario rechazados
+OK | restaura piezas perdidas por cambios del servidor
+ACTIVE 1838,1839,1840 LOADOUTS 1838,1839,1840;1838,1839,1840;1838,1839,1840 OLD 3 COPIES 0 SLOTS 69,70,71 LOAD 1
+OK | cambio de conjunto 1
+ACTIVE 1838,1839,1840 LOADOUTS 1838,1839,1840;1838,1839,1840;1838,1839,1840 OLD 3 COPIES 0 SLOTS 69,70,71 LOAD 2
+OK | cambio de conjunto 2
+ACTIVE 1838,1839,1840 LOADOUTS 1838,1839,1840;1838,1839,1840;1838,1839,1840 OLD 3 COPIES 0 SLOTS 69,70,71 LOAD 0
+OK | cambio de conjunto 0
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+OK | arranque 2 con TShock 6.2.1 y Terraria 1.4.5.8
+ACTIVE 1838,1839,1840 LOADOUTS 1838,1839,1840;1838,1839,1840;1838,1839,1840 OLD 3 COPIES 0 SLOTS 69,70,71 LOAD 0
+OK | traje completo y originales preservados al reconectar tras reinicio
+OK | cierre 2 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 2
+RESULTADO | Integración aprobada
