@@ -1,0 +1,28 @@
+SHA-256 8743b34a7b5281650ea99ae877023fda400aa35ecd3cc4e049a2e752b63b5525
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  CombatLab -> /workspace/scratch/0c5425f7f155/origins-review/unpacked/tests/CombatLab/bin/Release/net9.0/Origins.CombatLab.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.52
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+OK | arranque 2 con TShock 6.2.1 y Terraria 1.4.5.8
+hit 1
+hit 2
+hit 3
+hit 4
+hit 5
+hit 6
+hit 7
+hit 8
+hit 9
+hit 10
+OK | Humanoid: rescate con 25 HP, reaparición, esquive y consumo de adaptación
+OK | cierre 2 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 2
+RESULTADO | Integración aprobada

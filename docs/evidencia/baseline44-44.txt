@@ -1,0 +1,14 @@
+SHA-256 6e14abeb7cbb7ceeb0043cc5f0265e8812c880438f4e394a1b566e8f9f1224c9
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | Alien seleccionable, vida inicial 110/110 en SSC
+OK | posición sincronizada
+OK | posición exacta 33784.25 3715.5 en 0.238s
+OK | Alien vivo
+Traceback (most recent call last):
+  File "/workspace/scratch/0603ee601c5a/code/tests/Integration/smoke.py", line 1880, in <module>
+    smoke(Path(tmp),True)
+  File "/workspace/scratch/0603ee601c5a/code/tests/Integration/smoke.py", line 758, in smoke
+    check(matched,"retorno confirmado tras aparición tardía")
+  File "/workspace/scratch/0603ee601c5a/code/tests/Integration/smoke.py", line 92, in check
+    raise AssertionError(label)
+AssertionError: retorno confirmado tras aparición tardía
