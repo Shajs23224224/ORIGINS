@@ -1,0 +1,10 @@
+SHA-256 94718627ab743c079c88c8e7e57918eac798d67fb26d41f40a50a54784884bbb
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | Alien seleccionable, vida inicial 110/110 en SSC
+OK | posición exacta 33784.25 3717.5 en 0.316s
+OK | Alien vivo
+OK | posición exacta 33784.25 3717.5 en 0.032s
+OK | Alien vivo
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+RESULTADO | Integración aprobada
