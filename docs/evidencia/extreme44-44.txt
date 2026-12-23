@@ -1,0 +1,7 @@
+SHA-256 c47201f539f15c6153037fc0bd6c559f64c866b4d194f8b3c4004b9f41aa197b
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | Alien seleccionable, vida inicial 110/110 en SSC
+OK | Shadow en muerte de 59994
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+RESULTADO | Integración aprobada

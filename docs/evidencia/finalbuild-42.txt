@@ -1,0 +1,8 @@
+  Origins -> /workspace/scratch/0603ee601c5a/code/src/bin/Release/net9.0/Origins.dll
+  Tests -> /workspace/scratch/0603ee601c5a/code/tests/Unit/bin/Release/net9.0/Origins.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:06.91

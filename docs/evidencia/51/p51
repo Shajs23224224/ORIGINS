@@ -1,0 +1,12 @@
+SHA-256 0713805f4db493f87ffcd9bff98138e3dd105c73823b9bdf1b99d16b75f63363
+OK | arranque 1 con TShock 6.2.1 y Terraria 1.4.5.8
+OK | solar y escarabajos cargan simultáneamente con sagrada activa
+OK | golpe confirmado activa protección sagrada en reserva
+Server executed: /originslab MaskHacker MaskHacker native51.
+: NATIVE51 frames=80 damage=199
+
+OK | esquive 62/2
+OK | explosión solar 608
+OK | cierre 1 con descarga de Origins
+OK | sin excepciones sin controlar en arranque 1
+RESULTADO | Integración aprobada
