@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.12.3-dev</Version>
+    <Version>0.12.51-dev</Version>
     <Description>Perfiles de ORIGINS para TShock 6.2.1</Description>
     <DebugType>embedded</DebugType>
     <GenerateDependencyFile>false</GenerateDependencyFile>
@@ -8,6 +8,7 @@
   <ItemGroup>
     <Reference Include="TShockAPI" HintPath="$(TSHOCK_DIR)/ServerPlugins/TShockAPI.dll" Private="false" />
     <Reference Include="TerrariaServer" HintPath="$(TSHOCK_DIR)/bin/TerrariaServer.dll" Private="false" />
+    <Reference Include="ModFramework" HintPath="$(TSHOCK_DIR)/bin/ModFramework.dll" Private="false" />
     <Reference Include="OTAPI" HintPath="$(TSHOCK_DIR)/bin/OTAPI.dll" Private="false" />
     <Reference Include="OTAPI.Runtime" HintPath="$(TSHOCK_DIR)/bin/OTAPI.Runtime.dll" Private="false" />
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="[9.0.0]" ExcludeAssets="runtime" PrivateAssets="all" />
@@ -18,3 +19,4 @@
     <Error Condition="!Exists('$(TSHOCK_DIR)/ServerPlugins/TShockAPI.dll') Or !Exists('$(TSHOCK_DIR)/bin/TerrariaServer.dll') Or !Exists('$(TSHOCK_DIR)/bin/OTAPI.dll')" Text="Define TSHOCK_DIR con la raíz de TShock 6.2.1 extraído." />
   </Target>
 </Project>
+
