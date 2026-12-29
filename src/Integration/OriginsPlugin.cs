@@ -673,6 +673,20 @@ public sealed class OriginsPlugin : TerrariaPlugin
                 args.Player.SendInfoMessage($"{race.Id}: {race.Resource} | {race.Description}");
     }
 
+    private static bool HasGowAuthorization(long accountId)
+    {
+        string path=Path.Combine(Host.SavePath,"GodOfWealth","autorizaciones.json");
+        if(accountId<=0 || !File.Exists(path)) return false;
+        try
+        {
+            using var document=System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            return document.RootElement.ValueKind==System.Text.Json.JsonValueKind.Object &&
+                document.RootElement.TryGetProperty(accountId.ToString(System.Globalization.CultureInfo.InvariantCulture),out var expiry) &&
+                expiry.TryGetInt64(out long until) && until>DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        }
+        catch { return false; }
+    }
+
     private void RaceCommand(CommandArgs args)
     {
         var p=args.Player;
@@ -694,6 +708,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(action=="elegir" && args.Parameters.Count==2)
         {
             string code=Races.Normalize(args.Parameters[1]);
+            if(code=="gow"&&!HasGowAuthorization(p.Account.ID))
+            { p.SendErrorMessage("GOW requiere una autorización vigente. Pide a un administrador /GOW On <jugador>."); return; }
             if(!Living(p)||!_choices.Select(token,profile,code,secret,now))
             { p.SendErrorMessage("Raza no disponible."); return; }
             p.SendInfoMessage("Usa /raza confirmar en 60 segundos: "+code); return;
@@ -701,6 +717,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
         if(action=="confirmar" && args.Parameters.Count==1)
         {
             var code=_choices.Confirm(token,profile,secret,now);
+            if(code=="gow"&&!HasGowAuthorization(p.Account.ID))
+            { p.SendErrorMessage("La autorización temporal de GOW expiró. Solicita una nueva autorización."); return; }
             if(code==null || !Living(p)) { p.SendErrorMessage("No hay elección válida."); return; }
             Submit(p,token,Races.Choose(profile,code,secret,rules),(current,receipt)=>
                 current.SendSuccessMessage("Raza confirmada: "+receipt.Current.State.Race));
@@ -726,6 +744,8 @@ public sealed class OriginsPlugin : TerrariaPlugin
         var view=core.Profiles.Inspect(p.Index,Identity(p));
         if(view is not { Error:false,Saved:{ } profile } || !Races.All.TryGetValue(profile.State.Race,out var race))
         { p.SendErrorMessage("Elige una raza primero."); return; }
+        if(race.External)
+        { p.SendInfoMessage("GOW es independiente de las habilidades de ORIGINS. Usa /gw para consultar y activar sus poderes."); return; }
         if(vampireOnly && race.Id!="vampiro")
         { p.SendErrorMessage("Frenesí es exclusivo del vampiro."); return; }
         var token=view.Value.Session;
