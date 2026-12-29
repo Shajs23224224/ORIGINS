@@ -29,7 +29,8 @@ internal static class RacialSkills
 
     public static (Change? Change,string Reason) Activate(Profile profile,Rules rules,long now,bool alive)
     {
-        if(!Races.All.TryGetValue(profile.State.Race,out var race)) return (null,"Raza o estado no válido.");
+        if(!Races.All.TryGetValue(profile.State.Race,out var race) || race.External)
+            return (null,"Esta raza utiliza un sistema de habilidades externo.");
         return AbilityCatalog.Activate(profile,AbilityCatalog.All[race.Skill],rules,now,alive);
     }
 
@@ -37,7 +38,7 @@ internal static class RacialSkills
     public static Change? Reward(Profile profile,Rules rules,int npcType,bool boss,int maxHp=100,bool complete=true)
     {
         var state=profile.State;
-        if(!Races.Known(state.Race)) return null;
+        if(!Races.Known(state.Race) || Races.All[state.Race].External) return null;
         var reward=ExperienceEngine.Classify(npcType,maxHp,boss,complete);
         if(reward.Class==EnemyClass.None) return null;
         int value=state.Race=="vampiro"?(reward.BossResource?rules.Blood.BossKill:rules.Blood.NormalKill):(reward.BossResource?10:3);
