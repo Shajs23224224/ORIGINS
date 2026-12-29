@@ -4,7 +4,7 @@ using Terraria.ID;
 namespace Origins.Core;
 
 internal sealed record RaceSpec(string Id, string Name, string Resource, string Skill, string SkillName,
-    int Buff, int Cost, int Duration, int Cooldown, string Description, bool Secret = false);
+    int Buff, int Cost, int Duration, int Cooldown, string Description, bool Secret = false, bool External = false);
 
 internal static class Races
 {
@@ -20,6 +20,7 @@ internal static class Races
         new("licantropo","Licántropo","Instinto bestial","instinto","Instinto depredador",BuffID.Rage,25,20,100,"Ferocidad temporal"),
         new("draconido","Dracónido","Núcleo dracónico","llama","Llama dracónica",BuffID.Inferno,30,15,120,"Aura de fuego temporal"),
         new("enano","Enano","Tenacidad","fortaleza","Fortaleza ancestral",BuffID.Mining,20,25,90,"Minería temporal"),
+        new("gow","God of Wealth","Riqueza","gow_externo","Poderes de GodOfWealth",BuffID.Shine,0,0,0,"Raza externa: sus poderes y progresión pertenecen al plugin GodOfWealth.",false,true),
         new("slime","Slime","Biomasa","amorfo","Cuerpo amorfo",BuffID.Regeneration,20,20,90,"Regeneración y registro de absorciones",true)
     }.ToDictionary(x=>x.Id,StringComparer.Ordinal);
     internal static bool Known(string code) => All.ContainsKey(code);
@@ -35,8 +36,8 @@ internal static class Races
         var race=All[code];
         var state=profile.State with { Race=code, Blood=code=="vampiro"?rules.Blood.Initial:0,
             Evolution=profile.State.Evolution with { GeneticQuality=(int)GeneticsEngine.Roll(geneticRoll??System.Security.Cryptography.RandomNumberGenerator.GetInt32(10000)) },
-            Abilities=profile.State.Abilities.SetItem(race.Skill,new Skill(1,0)) };
-        state=RacialSkills.SetResource(state,code=="vampiro"?rules.Blood.Initial:50);
+            Abilities=race.External?profile.State.Abilities:profile.State.Abilities.SetItem(race.Skill,new Skill(1,0)) };
+        state=RacialSkills.SetResource(state,race.External?0:code=="vampiro"?rules.Blood.Initial:50);
         return new(Guid.NewGuid(), "race_select", profile.Revision, state);
     }
 }
