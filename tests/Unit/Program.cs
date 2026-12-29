@@ -70,7 +70,7 @@ Test("Owner: autorización exacta sin herencia, comodines ni grupo temporal para
     Assert(!OwnerOperations.Allowed(true,true,false,"owner","owner"));
     Assert(!OwnerOperations.Allowed(true,true,true,"owner",null));
 });
-Test("Owner: mutaciones limitadas para diez razas, sin premios de combate ni hitos falsos", () =>
+Test("Owner: mutaciones limitadas para razas nativas y GOW externa", () =>
 {
     using var store=new ProfileStore(Db());var p=Join(store,Player());
     foreach(var race in Races.All.Values)
@@ -109,7 +109,7 @@ Test("Cierre: cien atributos de las diez razas y 70 genéticas con gasto atómic
 {
     using var store=new ProfileStore(Db());var p=Join(store,Player());
     int[] rolls=[0,1000,7000,8500,9400,9800,9980];
-    foreach(var race in Races.All.Values)
+    foreach(var race in Races.All.Values.Where(r=>!r.External))
     foreach(var quality in Enum.GetValues<GeneticQuality>())
     {
         var state=Races.Choose(p,race.Id,true,rules,rolls[(int)quality]).Next with { FreePoints=10 };
@@ -243,7 +243,7 @@ Test("Genética: matriz de 70 combinaciones raciales y precisión", () =>
     using var store=new ProfileStore(Db());var p=Join(store,Player());
     int[] rolls=[0,1000,7000,8500,9400,9800,9980];
     int count=0;
-    foreach(var race in Races.All.Values)
+    foreach(var race in Races.All.Values.Where(r=>!r.External))
     foreach(var quality in Enum.GetValues<GeneticQuality>())
     {
         var state=Races.Choose(p,race.Id,true,rules,rolls[(int)quality]).Next;
@@ -837,12 +837,32 @@ Test("El reloj parcial no concede ni consume sangre en observación", () =>
 
 Test("Catálogo: nueve públicas y Slime con permiso", () =>
 {
-    Assert(Races.All.Count==10 && Races.All.Values.Count(x=>!x.Secret)==9);
+    Assert(Races.All.Count==11 && Races.All.Values.Count(x=>!x.Secret)==10);
+    Assert(Races.All["gow"].External && Races.Allowed("gow",false));
     Assert(!Races.Allowed("slime",false) && Races.Allowed("slime",true));
     Assert(Races.Normalize(" No muerto ")=="no_muerto" && Races.Normalize("DRACÓNIDO")=="draconido");
 });
 foreach(var race in Races.All.Values)
 {
+    if(race.External)
+    {
+        Test("GOW: elección persistente delegada al plugin independiente", () =>
+        {
+            var folder=Db(); var visit=Player();
+            using var store=new ProfileStore(folder);
+            var original=Join(store,visit);
+            var token=new Session(original.AccountId,1);
+            var choices=new RaceChoices();
+            Assert(choices.Select(token,original,"gow",false,100));
+            Assert(choices.Confirm(token,original,false,101)=="gow");
+            var selected=store.Apply(visit,Races.Choose(original,"gow",false,rules,1000),200).Current;
+            Assert(selected.State.Race=="gow" && selected.State.Abilities.Count==0);
+            Assert(RacialSkills.Resource(selected.State)==0);
+            Assert(RacialSkills.Activate(selected,rules,210,true).Change==null);
+            Assert(RacialSkills.Reward(selected,rules,1,false)==null);
+        });
+        continue;
+    }
     Test($"Fases 4 y 6: elección y habilidad persistentes de {race.Id}", () =>
     {
         var folder=Db(); var visit=Player();
@@ -964,7 +984,7 @@ Test("Pulsos omiten retraso, se reinician y Frenesí expira", () =>
 Test("Pasivas diferenciadas, etapa y adaptación de Slime acotada", () =>
 {
     using var store=new ProfileStore(Db()); var profile=Join(store,Player());
-    foreach(var race in Races.All.Values)
+    foreach(var race in Races.All.Values.Where(r=>!r.External))
     {
         var p=Races.Choose(profile,race.Id,true,rules,1000).Next;
         Assert(RacialPassives.Stage(p,rules)=="inicial");
@@ -1070,7 +1090,7 @@ Test("Reloj en producción conserva los recursos de las otras nueve razas", () =
 {
     long now=0; using var engine=new PlayerProfiles(new ProfileStore(Db()),_=>{},()=>now);
     engine.SetBloodEnabled(true);
-    var races=Races.All.Values.Where(r=>r.Id!="vampiro").ToArray();
+    var races=Races.All.Values.Where(r=>r.Id!="vampiro"&&!r.External).ToArray();
     for(int i=0;i<races.Length;i++)
     {
         var account=Player(i+1).Owner;
@@ -1102,7 +1122,7 @@ Test("Frenesí, etapas y drenaje: balance exacto y restablecimiento de pulso", (
 Test("Catálogo de fase 8: tres habilidades por raza, IDs únicos y límites", () =>
 {
     Assert(AbilityCatalog.All.Count==30 && AbilityCatalog.All.Keys.Distinct().Count()==30);
-    foreach(var r in Races.All.Values)
+    foreach(var r in Races.All.Values.Where(r=>!r.External))
     {
         var items=AbilityCatalog.ForRace(r.Id).ToArray();
         Assert(items.Length==3 && items.Select(x=>x.Kind).Distinct().Count()==3);
@@ -1112,7 +1132,7 @@ Test("Catálogo de fase 8: tres habilidades por raza, IDs únicos y límites", (
         Assert(form.Buff>0&&form.ExtraBuff>0&&form.Buff!=form.ExtraBuff&&form.Cost==40&&form.LevelFor(1)==6);
     }
 });
-foreach(var race in Races.All.Values)
+foreach(var race in Races.All.Values.Where(r=>!r.External))
 {
     Test($"Fase 8: aprendizaje, rangos, requisitos y cooldown de {race.Id}", () =>
     {
@@ -1208,7 +1228,7 @@ Test("Fase 8: subida de rango no reinicia cooldown", () =>
 Test("Fase 8: cada pasiva mejorable aumenta su efecto real conservando las condiciones", () =>
 {
     using var store=new ProfileStore(Db());var p=Join(store,Player());
-    foreach(var race in Races.All.Values)
+    foreach(var race in Races.All.Values.Where(r=>!r.External))
     {
         var innate=Races.Choose(p,race.Id,true,rules,1000).Next;
         var passive=AbilityCatalog.ForRace(race.Id).Single(x=>x.Kind==AbilityKind.Pasiva);
@@ -1288,7 +1308,7 @@ Test("Experiencia: 100 niveles, ascensos múltiples, sin devaluar perfiles, satu
     Assert(ExperienceEngine.Level(99000)==100&&ExperienceEngine.Threshold(65)==64000);
     Assert(EvolutionEngine.Ranks.Length==10&&EvolutionEngine.Rank(1)=="Despertar"&&EvolutionEngine.Rank(5)=="Novato"&&EvolutionEngine.Rank(100)=="Divino");
 });
-foreach(var race in Races.All.Values)
+foreach(var race in Races.All.Values.Where(r=>!r.External))
 {
     Test($"Fase 9: rango, rama permanente, misión y EXP real de {race.Id}", () =>
     {
